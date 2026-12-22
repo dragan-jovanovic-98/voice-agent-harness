@@ -1,0 +1,23 @@
+{
+  "slug": "demo",
+  "name": "Demo Rooms",
+  "assistant_name": "Riley",
+  "address": "100 Main Street, Toronto, ON",
+  "timezone": "America/Toronto",
+  "open": "06:00",
+  "close": "23:00",
+  "durations_minutes": [60, 90, 120],
+  "tax_rate": 0.13,
+  "tax_label": "13% HST",
+  "rooms": [
+    {"id": "room-1", "name": "Room 1", "room_type": "meeting", "hourly_rate_cad": 80},
+    {"id": "room-2", "name": "Room 2", "room_type": "meeting", "hourly_rate_cad": 80},
+    {"id": "studio-a", "name": "Studio A", "room_type": "studio", "hourly_rate_cad": 40},
+    {"id": "studio-b", "name": "Studio B", "room_type": "studio", "hourly_rate_cad": 40}
+  ],
+  "payment_note": "Pay at the front desk on arrival.",
+  "policies": [
+    "Cancel up to 24 hours ahead for a full refund.",
+    "Payment is at the front desk on arrival."
+  ]
+}

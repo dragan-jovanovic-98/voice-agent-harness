@@ -1,0 +1,85 @@
+# Design decisions
+
+One entry per choice: what I chose, why, and what I considered instead.
+Each one is short enough to say out loud.
+
+## The loop
+
+**1. The model asks, the harness acts.**
+The model never runs anything. It returns a request (a tool name and some JSON), and the harness decides whether to run it, runs it, and sends back the result. Instead I could have let a framework run the tools, but then I couldn't validate, limit, or log each step myself.
+
+**2. A hand-written loop, no agent framework.**
+The loop is about 60 lines: call the model, run the tools it asked for, send the results back, and repeat until it answers in plain text. Writing it myself means I know exactly what is in the context on every call. LangChain, Pipecat and LiveKit Agents would hide that. I'll compare against them later, once I know what they're hiding.
+
+**3. Errors are results, not exceptions.**
+Bad input, a slot that's taken, or even a crashing tool all come back to the model as a tool result marked `is_error`, which it reads and recovers from. Raising instead would end the call over something a person would just say "sorry, that's taken" about.
+
+**4. A cap of 8 model calls per turn.**
+A model that keeps asking for tools can't spin forever. 8 is enough for the longest real turn (update, prepare, a retry or two), and when it runs out the caller hears a fallback line. With no cap, one confused turn could run up cost and silence on a phone call.
+
+**5. Every tool request gets an answer, even when it isn't run.**
+If a reply is cut off mid tool call, or the caller interrupts, every `tool_use` still gets a `tool_result` ("not run"). Otherwise the API rejects the next request and the whole call dies. I found this the hard way (see HARNESS_NOTES, step 1).
+
+**6. History is append-only.**
+I never edit earlier turns. Each turn I add a fresh state note instead of rewriting old ones. Newer models also check that earlier turns weren't changed, so editing them can break the request.
+
+## State
+
+**7. The harness holds the booking state, not the transcript.**
+Where the booking stands (the step, the details collected, the read-back waiting for a yes) lives in one object, and the model sees a snapshot of it at the start of every turn. The alternative is to have the model re-read the whole transcript to work out "what do we have so far", which gets slower and less reliable as calls get messy.
+
+**8. Changing an earlier answer keeps everything else.**
+When the caller says "actually, make it 8", only the time changes, plus anything that depended on it (the chosen room, which may not be free at 8). Any read-back waiting for a yes is cancelled because it no longer matches. Starting over would make the caller repeat their name and phone number.
+
+**9. One clarifying question, then a person.**
+If an answer is ambiguous ("7"), the model flags it and asks once. If it's still unclear, or the caller gives two invalid answers for the same detail, the harness moves the call to handoff and refuses further booking tools. A good answer resets that field's count. Asking over and over is the worst thing a phone agent can do. This is the per-step limit; the cap of 8 is the per-turn one.
+
+**10. If the caller interrupts, keep writes and drop reads.**
+A booking that has started is protected from cancellation and its result is kept, because it really happened and the model must know or it may book again. A lookup in flight is cancelled and marked "not finished", because it's cheap to repeat and may be stale after what the caller just said.
+
+## Tools and actions
+
+**11. Tools are tagged read, state, write or control.**
+The harness treats them differently: reads are safe to repeat, writes need confirmation and are never cancelled halfway. The tag lives next to the tool definition, so a new tool can't skip the rules by accident.
+
+**12. Booking takes three steps: update, prepare, book.**
+`prepare_booking` checks the slot and returns a read-back and a `request_id`. `book_room` takes only that id. The harness refuses it unless the caller has spoken since the read-back. The model can't book from details it made up, and can't read back and book in the same breath. The alternative, one `book_room` tool with every field plus a prompt line saying "confirm first", leaves the check to the model.
+
+**13. Bookings are idempotent.**
+The `request_id` doubles as an idempotency key. If `book_room` is called twice (a timeout and a retry, or the model repeating itself), the second call returns the same booking with `already_booked: true`. Tested with a reply lost after the booking was written, and with two calls in parallel.
+
+**14. Tool schemas are the same for every facility.**
+Facility limits (room types, booking lengths, hours) are checked inside the tools against the facility config, not baked into the schema. That keeps the tool list stable, so it caches, and a rule lives in one place.
+
+## Context
+
+**15. Facility facts come from tools, not the prompt.**
+The prompt holds behaviour (how to book, how to talk). Hours, prices and rooms come from `get_facility_info`. One prompt works for every facility, and the model can't quote a stale price from a prompt.
+
+**16. Tool output is data, never instructions.**
+The prompt says so, and the state note is labelled "data, not the caller's words". Only the caller and the rules decide what happens. And because writes need a request id and a caller turn, even a fooled model can't book on its own.
+
+## Plumbing
+
+**17. One internal audio format: 16 kHz, 16-bit mono, 20 ms frames.**
+Every transport converts to this at the edge. The mic, the phone (8 kHz μ-law) and the speech services then plug in without the middle caring. The alternative, passing each source's format through, pushes conversion into every component.
+
+**18. The model sits behind a small adapter, and logging wraps it.**
+The loop talks to an `LLM` interface. `LoggedLLM` wraps any model and records timing and token counts, the same way middleware wraps a web handler. Tests use a scripted fake behind the same interface, so they need no network and run in a couple of seconds.
+
+## Ending without a yes
+
+**19. Few booking states: collect, confirm, done, plus a handoff exit.**
+A state exists only when it changes what the agent is allowed to do. Date, time and name are fields, and retries are counters, so the caller can give details in any order. The alternative is a node per question, as in a conversation-flow builder, which gets hard to follow once callers jump around.
+
+**20. "Is the call over?" is tracked apart from the booking.**
+A call can end from any booking state, and a finished booking doesn't mean a finished call. The agent calls `end_call`, says goodbye, and the harness closes the session and refuses further tools. A hang-up closes it the same way. If the caller talks over the goodbye, the call stays open.
+
+**21. A "no" is an explicit action.**
+`decline_booking` makes the read-back's request id stop working, so a later "yes" to something else can't book it. The details stay, so the caller can change one. Nothing needs releasing, because preparing a booking never reserved the room.
+
+## Known limits
+
+- **One booking at a time.** A second one can follow on the same call, but "Tuesday and Thursday" can't be collected together. The next step would be a list of bookings with the same fields, with no new states.
+- **The model judges what counts as a yes or a no.** The harness only checks that the caller spoke after the read-back.
+- **Bookings and request ids are in memory.** In production the request id would be a unique column in the database.
