@@ -101,3 +101,15 @@ Declined: "No, don't book that" → `decline_booking` → a question → "that's
 
 **What broke**
 Nothing in the live calls. Two cases were handled up front and tested: the model ending the call without a goodbye (the harness supplies one), and the caller talking over the goodbye (the call reopens).
+
+## Permissions: a toolbox per facility, and planted instructions (2026-12-22)
+
+Decisions 22 and 23 in DECISIONS.md.
+
+**What was built**
+- `Toolbox` (`tools/__init__.py`): the tools one call has, built from `tools` in the facility config. The loop, the dispatcher and the prompt all read from it.
+- A third facility, `infodesk`, that answers questions but can't book. Its prompt says so and offers a person instead.
+- Injection tests (`tests/test_permissions.py`) where the fake model obeys the planted text.
+
+**Concept**
+Least privilege: the safest tool is one the agent doesn't have. When it does need a risky tool, the protection has to be in code the model can't talk its way past.

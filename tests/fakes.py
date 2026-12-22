@@ -10,7 +10,7 @@ from anthropic.types import TextBlock, ToolUseBlock
 
 from voice_agent.config import load_facility
 from voice_agent.flow import FlowState
-from voice_agent.tools import ToolContext, run_tool
+from voice_agent.tools import Toolbox, ToolContext, run_tool
 from voice_agent.tools.mock_backend import MockBackend
 
 NOW = dt.datetime(2026, 12, 17, 10, 0, tzinfo=ZoneInfo("America/Toronto"))  # a Thursday
@@ -28,7 +28,8 @@ def text(t):
 
 
 def new_ctx(facility="demo", turn=1):
-    return ToolContext(MockBackend(load_facility(facility), fixed_now=NOW), FlowState(), turn)
+    config = load_facility(facility)
+    return ToolContext(MockBackend(config, fixed_now=NOW), FlowState(), Toolbox(config.tools), turn)
 
 
 async def call(ctx, name, **args):
@@ -58,11 +59,13 @@ class ScriptedLLM:
         self.calls = []
         self.systems = []
         self.sent = []
+        self.tools = []
 
     async def complete(self, *, system, messages, tools):
         self.calls.append(len(messages))
         self.systems.append(system)
         self.sent.append(list(messages))
+        self.tools.append([t["name"] for t in tools])
         content = self.replies.pop(0) if self.replies else [tool("loop", "get_facility_info")]
         stop = "tool_use" if any(b.type == "tool_use" for b in content) else "end_turn"
         return SimpleNamespace(content=content, stop_reason=stop)

@@ -4,7 +4,7 @@ The model never runs anything. It only *asks*: a `tool_use` block with a name
 and a JSON input. Everything between that request and the `tool_result` we
 send back is the harness's job, and it all happens in `run_tool`:
 
-    look up the name -> validate the input -> run the handler -> serialize
+    look up the name in this call's toolbox -> validate the input -> run the handler -> serialize
 
 Every failure on that path becomes an `is_error` result the model can read
 and recover from. Nothing raises out of here, so one bad call can't crash the
@@ -26,8 +26,7 @@ from . import booking
 from .booking import ToolError
 from .context import ToolContext
 
-__all__ = ["TOOLS", "TOOLS_BY_NAME", "TOOL_SPECS", "Tool", "ToolContext", "ToolOutcome",
-           "is_write", "run_tool"]
+__all__ = ["TOOLS", "Tool", "Toolbox", "ToolContext", "ToolOutcome", "run_tool"]
 
 log = logging.getLogger(__name__)
 
@@ -119,8 +118,41 @@ TOOLS: list[Tool] = [
     ),
 ]
 
-TOOLS_BY_NAME = {t.name: t for t in TOOLS}
-TOOL_SPECS = [t.spec() for t in TOOLS]
+# Every agent needs a way out, whatever else it may do.
+ALWAYS_NEEDED = {"end_call", "transfer_to_human"}
+# Booking is one capability in four parts. Having only some of them would leave
+# the agent stuck halfway, or able to write without the confirmation step.
+BOOKING_TOOLS = {"update_booking", "prepare_booking", "book_room", "decline_booking"}
+
+
+class Toolbox:
+    """The tools ONE call has, built from its facility's config.
+
+    TOOLS above is every tool the project knows. A call never sees that list:
+    it gets a Toolbox holding only what its facility allows. The model is shown
+    these tools, and the dispatcher looks names up here, so for this call any
+    other tool does not exist, even if the model asks for it by name.
+    """
+
+    def __init__(self, allowed: list[str]) -> None:
+        names, known = set(allowed), {t.name for t in TOOLS}
+        if unknown := names - known:
+            raise ValueError(f"unknown tools in config: {sorted(unknown)}")
+        if missing := ALWAYS_NEEDED - names:
+            raise ValueError(f"every facility needs these tools: {sorted(missing)}")
+        if names & BOOKING_TOOLS and not BOOKING_TOOLS <= names:
+            raise ValueError("booking tools go together; missing: "
+                             f"{sorted(BOOKING_TOOLS - names)}")
+        # In TOOLS order, so the list the model sees is stable and caches.
+        self.by_name = {t.name: t for t in TOOLS if t.name in names}
+        self.specs = [t.spec() for t in self.by_name.values()]
+
+    def get(self, name: str) -> Tool | None:
+        return self.by_name.get(name)
+
+    def is_write(self, name: str) -> bool:
+        tool = self.get(name)
+        return tool is not None and tool.kind == "write"
 
 
 @dataclass(frozen=True)
@@ -138,11 +170,6 @@ def _validation_message(err: ValidationError) -> str:
     return "Invalid input. " + "; ".join(parts)
 
 
-def is_write(name: str) -> bool:
-    tool = TOOLS_BY_NAME.get(name)
-    return tool is not None and tool.kind == "write"
-
-
 async def run_tool(ctx: ToolContext, name: str, raw_input: Any) -> ToolOutcome:
     started = time.perf_counter()
     outcome = await _dispatch(ctx, name, raw_input)
@@ -151,7 +178,7 @@ async def run_tool(ctx: ToolContext, name: str, raw_input: Any) -> ToolOutcome:
 
 
 async def _dispatch(ctx: ToolContext, name: str, raw_input: Any) -> ToolOutcome:
-    tool = TOOLS_BY_NAME.get(name)
+    tool = ctx.tools.get(name)
     if tool is None:
         return ToolOutcome(f"Unknown tool '{name}'.", True)
     if not ctx.call.active:

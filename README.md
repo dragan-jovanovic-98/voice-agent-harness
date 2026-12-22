@@ -35,6 +35,7 @@ There are two loops. The inner loop runs until the model has a reply: it asks fo
 
 - **State lives in the harness.** Changing one answer keeps the rest.
 - **Nothing is written without a yes.** The booking tool is refused until the caller has spoken after hearing the details.
+- **Each place gets its own tools.** A tool that isn't in its settings doesn't exist for that call.
 - **Retries are safe.** Every booking carries an idempotency key.
 - **Everything is logged.** Each model and tool call records how long it took.
 
@@ -42,10 +43,10 @@ The code to read first is [`agent/loop.py`](src/voice_agent/agent/loop.py), then
 
 ## The example
 
-The agent answers for a place that takes bookings, such as one that rents meeting rooms and studios. Each place is a JSON file in [`facilities/`](src/voice_agent/facilities), and all of them are made up. To use the second one:
+The agent answers for a place that takes bookings, such as one that rents meeting rooms and studios. Each place is a JSON file in [`facilities/`](src/voice_agent/facilities), and all of them are made up. `northside` has different rooms and rules. `infodesk` can answer questions but can't book:
 
 ```bash
-uv run python -m voice_agent northside
+uv run python -m voice_agent infodesk
 ```
 
 ## Status

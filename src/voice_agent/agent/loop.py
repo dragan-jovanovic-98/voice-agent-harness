@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..providers.llm import LLM
-from ..tools import TOOL_SPECS, ToolContext, ToolOutcome, is_write, run_tool
+from ..tools import ToolContext, ToolOutcome, run_tool
 
 MAX_STEPS = 8
 
@@ -90,7 +90,7 @@ async def run_turn(
         history.append({"role": "user", "content": user_text})
 
     for step in range(1, max_steps + 1):
-        reply = await llm.complete(system=system, messages=history, tools=TOOL_SPECS)
+        reply = await llm.complete(system=system, messages=history, tools=ctx.tools.specs)
 
         # Rule 2: append the reply unchanged, before acting on it.
         history.append({"role": "assistant", "content": reply.content})
@@ -119,13 +119,13 @@ async def run_turn(
         # HTTP) this turns N round trips into one. Writes are shielded: if the
         # turn is cancelled, a booking already under way still finishes.
         tasks = [asyncio.create_task(run_tool(ctx, c.name, c.input)) for c in tool_calls]
-        waits = [asyncio.shield(t) if is_write(c.name) else t
+        waits = [asyncio.shield(t) if ctx.tools.is_write(c.name) else t
                  for c, t in zip(tool_calls, tasks)]
         try:
             outcomes = await asyncio.gather(*waits)
         except asyncio.CancelledError:
             history.append({"role": "user", "content":
-                            await _after_interrupt(tool_calls, tasks, on_tool)})
+                            await _after_interrupt(ctx, tool_calls, tasks, on_tool)})
             raise
 
         results = []
@@ -150,12 +150,12 @@ async def run_turn(
     return TurnResult(GIVE_UP if ctx.call.active else GOODBYE, "max_steps", max_steps)
 
 
-async def _after_interrupt(tool_calls: list, tasks: list[asyncio.Task],
+async def _after_interrupt(ctx: ToolContext, tool_calls: list, tasks: list[asyncio.Task],
                            on_tool: ToolEvent | None) -> list[dict]:
     """Results for a turn the caller interrupted: keep writes, drop the rest."""
     results = []
     for call, task in zip(tool_calls, tasks):
-        if is_write(call.name):
+        if ctx.tools.is_write(call.name):
             outcome = await task  # shielded, so it is still running or done
             if on_tool:
                 on_tool(call.name, call.input, outcome)

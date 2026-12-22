@@ -1,0 +1,27 @@
+{
+  "slug": "infodesk",
+  "name": "Harbour Studios",
+  "assistant_name": "Casey",
+  "address": "12 Harbour Street, Toronto, ON",
+  "timezone": "America/Toronto",
+  "open": "07:00",
+  "close": "22:00",
+  "durations_minutes": [60, 120],
+  "tax_rate": 0.13,
+  "tax_label": "13% HST",
+  "rooms": [
+    {"id": "main", "name": "Main Room", "room_type": "meeting", "hourly_rate_cad": 120},
+    {"id": "studio-1", "name": "Studio 1", "room_type": "studio", "hourly_rate_cad": 35},
+    {"id": "studio-2", "name": "Studio 2", "room_type": "studio", "hourly_rate_cad": 35},
+    {"id": "studio-3", "name": "Studio 3", "room_type": "studio", "hourly_rate_cad": 35}
+  ],
+  "payment_note": "Pay at the front desk on arrival.",
+  "policies": [
+    "Cancel up to 48 hours ahead for a full refund.",
+    "Payment is at the front desk on arrival.",
+    "No food in the studios."
+  ],
+  "tools": [
+    "get_facility_info", "check_availability", "end_call", "transfer_to_human"
+  ]
+}

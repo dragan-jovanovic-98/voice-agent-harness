@@ -19,5 +19,9 @@
   "policies": [
     "Cancel up to 24 hours ahead for a full refund.",
     "Payment is at the front desk on arrival."
+  ],
+  "tools": [
+    "get_facility_info", "check_availability", "update_booking", "prepare_booking",
+    "book_room", "decline_booking", "end_call", "transfer_to_human"
   ]
 }

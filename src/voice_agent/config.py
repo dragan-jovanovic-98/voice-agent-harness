@@ -1,6 +1,7 @@
 """Facility config: everything that differs from one facility to the next.
 
-Name, hours, rooms, prices, policies and the assistant's name live in a JSON
+Name, hours, rooms, prices, policies, the assistant's name and the tools it may
+use live in a JSON
 file under `facilities/`, not in code. The harness reads one file per run, so
 a new facility is a new file, with no code change.
 
@@ -47,6 +48,9 @@ class FacilityConfig(BaseModel):
     rooms: list[RoomConfig] = Field(min_length=1)
     payment_note: str
     policies: list[str]
+    # The tools this facility's agent may use. No default: leaving it out is an
+    # error, so nobody gets a tool by accident. Checked in tools.Toolbox.
+    tools: list[str]
 
     @model_validator(mode="after")
     def _check(self) -> FacilityConfig:

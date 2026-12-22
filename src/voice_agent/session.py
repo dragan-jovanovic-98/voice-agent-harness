@@ -4,6 +4,7 @@
       id, started_at        who this call is
       facility, backend         where it is (the facility is shared; see below)
       system                the prompt, built once from the facility config
+      tools                 the only tools this call has, from the same config
       history               this conversation's transcript, and nobody else's
       flow                  where the booking stands (see flow.py): the truth,
                             shown to the model each turn
@@ -34,7 +35,7 @@ from .calllog import CallLog, LoggedLLM
 from .config import FacilityConfig
 from .flow import CallState, FlowState
 from .providers.llm import LLM
-from .tools import ToolContext, ToolOutcome
+from .tools import Toolbox, ToolContext, ToolOutcome
 from .tools.mock_backend import MockBackend
 
 LOG_DIR = Path(__file__).resolve().parents[2] / "logs"  # app/voice-agent/logs
@@ -52,6 +53,7 @@ class CallSession:
     llm: LLM
     log: CallLog
     system: str
+    tools: Toolbox
     history: list[dict] = field(default_factory=list)
     flow: FlowState = field(default_factory=FlowState)
     call: CallState = field(default_factory=CallState)
@@ -83,10 +85,12 @@ class CallSession:
             log=log,
             # Built once per call: a fixed prompt keeps the prompt cache warm.
             system=build_system_prompt(backend.config, now),
+            tools=Toolbox(backend.config.tools),
             on_tool=on_tool,
         )
         log.event("session_start", facility=backend.config.slug,
-                  model=getattr(llm, "model", None), started_at=now)
+                  model=getattr(llm, "model", None), started_at=now,
+                  tools=list(session.tools.by_name))
         return session
 
     async def handle(self, user_text: str) -> TurnResult:
@@ -100,7 +104,7 @@ class CallSession:
         try:
             result = await run_turn(
                 llm=LoggedLLM(self.llm, self.log),
-                ctx=ToolContext(self.backend, self.flow, self.turns, self.call),
+                ctx=ToolContext(self.backend, self.flow, self.tools, self.turns, self.call),
                 history=self.history,
                 system=self.system,
                 user_text=user_text,

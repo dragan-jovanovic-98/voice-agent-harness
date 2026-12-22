@@ -5,7 +5,7 @@ the keyboard and prints the reply. At step 3 the keyboard becomes a
 microphone and print becomes a speaker; everything below this file stays.
 
 The facility comes from facilities/<name>.json (default "demo"; try
-"northside"). Each conversation is a CallSession with its own history and
+"northside", or "infodesk", which can't book). Each conversation is a CallSession with its own history and
 its own log file; the facility's bookings are shared between them.
 
 Commands:

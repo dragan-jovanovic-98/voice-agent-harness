@@ -2,6 +2,7 @@
 happen twice or without a yes."""
 
 import asyncio
+from dataclasses import replace
 
 from fakes import DETAILS, NOW, ScriptedLLM, book, call, new_ctx, text, tool
 from voice_agent.agent.loop import INTERRUPTED, run_turn
@@ -160,22 +161,20 @@ async def test_two_identical_bookings_in_parallel_make_one():
 
 # ------------------------------------------------ results after an interruption
 
-async def test_an_interrupted_turn_keeps_the_write_and_drops_the_read(monkeypatch):
-    from voice_agent import tools
+async def test_an_interrupted_turn_keeps_the_write_and_drops_the_read():
+    ctx = new_ctx()
 
     def slowed(name, seconds):
-        t = tools.TOOLS_BY_NAME[name]
+        t = ctx.tools.by_name[name]
 
         async def slow(ctx, args):
             await asyncio.sleep(seconds)
             return await t.handler(ctx, args)
-        monkeypatch.setitem(tools.TOOLS_BY_NAME, name,
-                            tools.Tool(t.name, t.description, t.input_model, slow, t.kind))
+        ctx.tools.by_name[name] = replace(t, handler=slow)
 
     slowed("check_availability", 1.0)
     slowed("book_room", 0.05)
 
-    ctx = new_ctx()
     await call(ctx, "update_booking", **DETAILS)
     prepared, _ = await call(ctx, "prepare_booking")
     ctx.turn += 1

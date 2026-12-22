@@ -1,5 +1,7 @@
 """The tool layer on its own: good input works, bad input never raises."""
 
+from dataclasses import replace
+
 import pytest
 
 from fakes import book, call, new_ctx
@@ -64,14 +66,11 @@ async def test_bad_input_is_an_error_result_not_an_exception(ctx, name, args, ex
     assert expect in out.content
 
 
-async def test_crashing_handler_is_contained(ctx, monkeypatch):
-    from voice_agent import tools
-
+async def test_crashing_handler_is_contained(ctx):
     async def boom(ctx, args):
         raise RuntimeError("bug")
 
-    t = tools.TOOLS_BY_NAME["get_facility_info"]
-    monkeypatch.setitem(tools.TOOLS_BY_NAME, "get_facility_info",
-                        tools.Tool(t.name, t.description, t.input_model, boom, t.kind))
+    t = ctx.tools.by_name["get_facility_info"]
+    ctx.tools.by_name[t.name] = replace(t, handler=boom)
     out = await run_tool(ctx, "get_facility_info", {})
     assert out.is_error and "unexpectedly" in out.content

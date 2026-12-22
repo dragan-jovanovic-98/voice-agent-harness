@@ -6,11 +6,10 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from fakes import DETAILS, NOW, ScriptedLLM, text, tool
+from fakes import DETAILS, NOW, ScriptedLLM, new_ctx, text, tool
 from voice_agent.config import FacilityConfig, load_facility
 from voice_agent.session import CallSession
-from voice_agent.flow import FlowState
-from voice_agent.tools import ToolContext, run_tool
+from voice_agent.tools import run_tool
 from voice_agent.tools.mock_backend import MockBackend
 
 async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
@@ -66,7 +65,7 @@ async def test_every_turn_is_logged_to_its_own_file(tmp_path):
 
 async def test_a_different_facility_is_just_a_different_file():
     northside = MockBackend(load_facility("northside"), fixed_now=NOW)
-    ctx = ToolContext(northside, FlowState())
+    ctx = new_ctx("northside")
     llm = ScriptedLLM([text("Hi, this is Jordan.")])
     s = CallSession.start(backend=northside, llm=llm, log_dir=None)
     await s.handle("Hi")
