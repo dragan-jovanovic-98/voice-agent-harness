@@ -2,7 +2,7 @@
 
 This is NOT part of the harness. It plays the role a real booking API will play
 later: the source of truth for rooms, prices and bookings. The tools in
-`booking.py` talk to it the same way they will later talk to the real API.
+`tools.py` talk to it the same way they will later talk to the real API.
 
 Its facts (rooms, hours, prices) come from a FacilityConfig; its bookings
 are state. One MockBackend exists per facility and every call to that facility
@@ -15,7 +15,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
-from ..config import FacilityConfig, load_facility
+from .config import FacilityConfig, load_facility
 
 
 @dataclass(frozen=True)

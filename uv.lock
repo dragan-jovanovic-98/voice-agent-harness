@@ -516,7 +516,7 @@ wheels = [
 ]
 
 [[package]]
-name = "voice-agent"
+name = "voice-agent-harness"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

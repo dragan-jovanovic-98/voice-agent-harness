@@ -1,4 +1,4 @@
-"""Booking flow state: held by the harness, not rebuilt from the transcript.
+"""Booking flow state: held in code, not rebuilt from the transcript.
 
 The transcript is a record of what was said. This object is the truth about
 where the booking stands:
@@ -55,15 +55,6 @@ class Step(StrEnum):
     CONFIRM = "confirm"   # read-back given, waiting for the caller's yes
     DONE = "done"
     HANDOFF = "handoff"   # stop collecting; offer a person
-
-
-@dataclass
-class CallState:
-    """Whether the call itself is still going. Kept apart from the booking's
-    step: a call can end from any step, and a finished booking doesn't mean a
-    finished call."""
-    active: bool = True
-    end_reason: str | None = None
 
 
 @dataclass
@@ -125,6 +116,8 @@ class FlowState:
         return False
 
     def hand_off(self, reason: str) -> None:
+        if self.step is Step.HANDOFF:
+            return  # keep the first reason
         self.step = Step.HANDOFF
         self.handoff_reason = reason
         self.pending = None
@@ -137,17 +130,21 @@ class FlowState:
         self._void_read_back()
         return True
 
-    def turn_finished(self, turn: int) -> bool:
+    def call_ended(self) -> bool:
+        return self.decline()
+
+    def turn_finished(self, turn: int) -> str | None:
         """Called after each turn. If a read-back from an earlier turn is still
         waiting, the caller talked about something else: count it, and drop the
-        read-back at the limit. True if it was dropped."""
+        read-back at the limit."""
         if self.step is not Step.CONFIRM or self.pending.turn >= turn:
-            return False
+            return None
         self.pending.ignored += 1
         if self.pending.ignored < MAX_IGNORED:
-            return False
+            return None
         self.offer_dropped = True
-        return self.decline()
+        self.decline()
+        return "dropped a read-back the caller didn't answer"
 
     def _void_read_back(self) -> None:
         if self.pending is not None:

@@ -5,8 +5,8 @@ import asyncio
 from dataclasses import replace
 
 from fakes import DETAILS, NOW, ScriptedLLM, book, call, new_ctx, text, tool
-from voice_agent.agent.loop import INTERRUPTED, run_turn
-from voice_agent.flow import Step
+from harness.loop import INTERRUPTED, run_turn
+from booking_example.flow import Step
 
 
 # ------------------------------------------------ state held by the harness
@@ -21,22 +21,22 @@ async def test_details_build_up_over_several_answers():
                       customer_phone="905-555-0100")
     assert r["booking_state"]["missing"] == []
     assert "prepare_booking" in r["next"]
-    assert ctx.flow.draft["customer_phone"] == "9055550100"  # normalized once, kept
+    assert ctx.state.draft["customer_phone"] == "9055550100"  # normalized once, kept
 
 
 async def test_jumping_back_keeps_everything_that_still_holds():
     ctx = new_ctx()
     await call(ctx, "update_booking", **DETAILS)
     prepared, _ = await call(ctx, "prepare_booking")
-    assert ctx.flow.step is Step.CONFIRM and ctx.flow.draft["room_id"] == "room-1"
+    assert ctx.state.step is Step.CONFIRM and ctx.state.draft["room_id"] == "room-1"
 
     # "Actually, make it 8."
     r, err = await call(ctx, "update_booking", start_time="20:00")
     assert not err
-    assert ctx.flow.step is Step.COLLECT and ctx.flow.pending is None  # old read-back void
+    assert ctx.state.step is Step.COLLECT and ctx.state.pending is None  # old read-back void
     assert r["cleared_because_an_earlier_answer_changed"] == ["room_id"]
     for kept in ("room_type", "date", "duration_minutes", "customer_name", "customer_phone"):
-        assert kept in ctx.flow.draft
+        assert kept in ctx.state.draft
     # The old request can't be booked any more.
     ctx.turn += 1
     out, err = await call(ctx, "book_room", request_id=prepared["request_id"])
@@ -48,7 +48,7 @@ async def test_one_clarifying_question_then_handoff():
     r, _ = await call(ctx, "update_booking", date="2026-12-18", unclear=["start_time"])
     assert r["next"].startswith("Ask ONE short question")
     r, _ = await call(ctx, "update_booking", unclear=["start_time"])
-    assert ctx.flow.step is Step.HANDOFF and "transfer_to_human" in r["next"]
+    assert ctx.state.step is Step.HANDOFF and "transfer_to_human" in r["next"]
     out, err = await call(ctx, "update_booking", start_time="19:00")
     assert err and "handed to staff" in out  # no more asking once handed off
 
@@ -60,17 +60,17 @@ async def test_a_settled_answer_resets_the_clarify_budget():
     await call(ctx, "update_booking", unclear=["start_time"])
     await call(ctx, "update_booking", start_time="19:00")
     r, _ = await call(ctx, "update_booking", unclear=["start_time"])
-    assert ctx.flow.step is Step.COLLECT
+    assert ctx.state.step is Step.COLLECT
     assert r["next"].startswith("Ask ONE short question")
 
 
 async def test_two_bad_answers_for_one_detail_hand_off():
     ctx = new_ctx()
     _, err = await call(ctx, "update_booking", date="2026-12-01")
-    assert err and ctx.flow.step is Step.COLLECT
+    assert err and ctx.state.step is Step.COLLECT
     r, _ = await call(ctx, "update_booking", date="2026-12-02")
-    assert ctx.flow.step is Step.HANDOFF
-    assert "date" in ctx.flow.handoff_reason
+    assert ctx.state.step is Step.HANDOFF
+    assert "date" in ctx.state.handoff_reason
 
 
 async def test_a_good_answer_resets_that_details_count():
@@ -78,22 +78,22 @@ async def test_a_good_answer_resets_that_details_count():
     await call(ctx, "update_booking", date="2026-12-01")      # 1 bad
     await call(ctx, "update_booking", date="2026-12-18")      # good: count cleared
     await call(ctx, "update_booking", date="2026-12-02")      # 1 bad again, not 2
-    assert ctx.flow.step is Step.COLLECT
+    assert ctx.state.step is Step.COLLECT
 
 
 async def test_valid_fields_are_kept_when_others_in_the_same_call_fail():
     ctx = new_ctx()
     out, err = await call(ctx, "update_booking", room_type="meeting", customer_phone="555")
     assert err
-    assert ctx.flow.draft == {"room_type": "meeting"}
+    assert ctx.state.draft == {"room_type": "meeting"}
 
 
 async def test_a_second_booking_on_the_same_call_keeps_who_the_caller_is():
     ctx = new_ctx()
     await book(ctx)
     await call(ctx, "update_booking", start_time="21:00")
-    assert ctx.flow.step is Step.COLLECT
-    assert ctx.flow.draft == {"customer_name": "Sam Lee", "customer_phone": "9055550100",
+    assert ctx.state.step is Step.COLLECT
+    assert ctx.state.draft == {"customer_name": "Sam Lee", "customer_phone": "9055550100",
                               "start_time": "21:00"}
 
 
@@ -110,7 +110,7 @@ async def test_booking_needs_the_caller_to_answer_the_read_back_first():
     ctx.turn += 1  # the caller says "yes"
     out, err = await call(ctx, "book_room", request_id=prepared["request_id"])
     assert not err and out["booking_id"] == "BK-1001"
-    assert ctx.flow.step is Step.DONE
+    assert ctx.state.step is Step.DONE
 
 
 async def test_book_room_needs_the_request_id_it_was_given():
@@ -195,7 +195,7 @@ async def test_an_interrupted_turn_keeps_the_write_and_drops_the_read():
     assert results["r"]["content"] == INTERRUPTED          # read dropped
     assert results["r"]["is_error"] is True
     assert len(ctx.backend.bookings) == 1
-    assert ctx.flow.step is Step.DONE
+    assert ctx.state.step is Step.DONE
 
 
 # ------------------------------------------------ the state note
@@ -205,7 +205,7 @@ async def test_the_model_sees_the_state_each_turn_not_the_callers_words():
     await call(ctx, "update_booking", room_type="meeting", date="2026-12-18")
     llm = ScriptedLLM([text("What time?")])
     await run_turn(llm=llm, ctx=ctx, history=history, system="t",
-                   user_text="tomorrow evening", context_note=ctx.flow.note())
+                   user_text="tomorrow evening", context_note=ctx.state.note())
     first = llm.sent[0][0]["content"]
     assert first[0]["text"].startswith("Booking state from the booking system")
     assert '"missing": ["start_time"' in first[0]["text"]

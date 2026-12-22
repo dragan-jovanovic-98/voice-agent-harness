@@ -30,17 +30,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..config import say_list
-from ..flow import Pending, Step
-from .context import ToolContext
-from .mock_backend import Room, MockBackend, SlotTaken
+from harness.tools import Tool, ToolContext, ToolError
+
+from .config import say_list
+from .flow import Pending, Step
+from .mock_backend import MockBackend, Room, SlotTaken
 
 Fieldname = Literal["room_type", "date", "start_time", "duration_minutes", "room_id",
                     "customer_name", "customer_phone"]
-
-
-class ToolError(Exception):
-    """A problem the model should hear about and can recover from."""
 
 
 # ---------------------------------------------------------------- inputs
@@ -88,18 +85,6 @@ class BookRoomInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: str = Field(description="The request_id prepare_booking returned.")
-
-
-class TransferInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: str = Field(description="One line for the staff member taking the call.")
-
-
-class EndCallInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: str = Field(description="One line for the call log, e.g. 'booked, caller done'.")
 
 
 class GetFacilityInfoInput(BaseModel):
@@ -178,9 +163,9 @@ def _nearest_open_starts(backend: MockBackend, wanted: dt.datetime, minutes: int
 
 
 def _refuse_if_handed_off(ctx: ToolContext) -> None:
-    if ctx.flow.step is Step.HANDOFF:
+    if ctx.state.step is Step.HANDOFF:
         raise ToolError(
-            f"This call is being handed to staff ({ctx.flow.handoff_reason}). "
+            f"This call is being handed to staff ({ctx.state.handoff_reason}). "
             "Offer to transfer the caller with transfer_to_human; don't ask again."
         )
 
@@ -211,7 +196,7 @@ async def check_availability(ctx: ToolContext, args: CheckAvailabilityInput) -> 
 
 
 async def get_facility_info(ctx: ToolContext, args: GetFacilityInfoInput) -> dict:
-    backend, cfg = ctx.backend, ctx.facility
+    backend, cfg = ctx.backend, ctx.backend.config
     info = {
         "hours": f"Every day, {cfg.open:%H:%M} to {cfg.close:%H:%M}.",
         "address": cfg.address,
@@ -234,7 +219,7 @@ async def get_facility_info(ctx: ToolContext, args: GetFacilityInfoInput) -> dic
 async def update_booking(ctx: ToolContext, args: UpdateBookingInput) -> dict:
     """Record what the caller said. Valid fields are kept even if others fail."""
     _refuse_if_handed_off(ctx)
-    backend, flow, cfg = ctx.backend, ctx.flow, ctx.facility
+    backend, flow, cfg = ctx.backend, ctx.state, ctx.backend.config
     given = {k: v for k, v in args.model_dump(exclude={"unclear"}).items() if v is not None}
     errors: dict[str, str] = {}
     cleared: list[str] = []
@@ -336,7 +321,7 @@ class _PartialError(ToolError):
 async def prepare_booking(ctx: ToolContext, args: EmptyInput) -> dict:
     """Check the slot and produce the read-back. Changes nothing in the back end."""
     _refuse_if_handed_off(ctx)
-    backend, flow = ctx.backend, ctx.flow
+    backend, flow = ctx.backend, ctx.state
     if missing := flow.missing():
         raise ToolError(f"Still need: {say_list(missing)}. Use update_booking first.")
     draft = flow.draft
@@ -382,7 +367,7 @@ async def prepare_booking(ctx: ToolContext, args: EmptyInput) -> dict:
 async def book_room(ctx: ToolContext, args: BookRoomInput) -> dict:
     """Commit the confirmed booking. Safe to call again with the same request_id."""
     _refuse_if_handed_off(ctx)
-    backend, flow, pending = ctx.backend, ctx.flow, ctx.flow.pending
+    backend, flow, pending = ctx.backend, ctx.state, ctx.state.pending
     if pending is None:
         raise ToolError("Nothing is waiting for confirmation. Call prepare_booking, "
                         "read it back, and wait for the caller's yes.")
@@ -431,28 +416,62 @@ async def book_room(ctx: ToolContext, args: BookRoomInput) -> dict:
 
 async def decline_booking(ctx: ToolContext, args: EmptyInput) -> dict:
     """The caller said no to the read-back: its request_id stops working."""
-    if not ctx.flow.decline():
+    if not ctx.state.decline():
         raise ToolError("No read-back is waiting for an answer, so there is nothing to decline.")
-    return {"booking_state": ctx.flow.snapshot(),
+    return {"booking_state": ctx.state.snapshot(),
             "next": "Nothing was booked. If they didn't say what they want instead, ask."}
 
 
-async def end_call(ctx: ToolContext, args: EndCallInput) -> dict:
-    """End the call. A read-back still waiting for a yes is dropped, not booked.
+# ---------------------------------------------------------------- the list
 
-    The model gets one more reply after this, to say goodbye. Every further
-    tool call is refused by the dispatcher.
-    """
-    dropped = ctx.flow.decline()
-    ctx.call.active, ctx.call.end_reason = False, args.reason
-    return {"ended": True, "unconfirmed_booking_dropped": dropped,
-            "next": "Say a short goodbye. Don't ask anything."}
+# Descriptions say WHEN to call the tool, not just what it does. The model
+# picks tools from these words.
+TOOLS: list[Tool] = [
+    Tool(
+        "get_facility_info",
+        "Look up the facility's hours, address, rooms, prices or policies. Call "
+        "this for any question about the facility instead of guessing.",
+        GetFacilityInfoInput, get_facility_info, "read",
+    ),
+    Tool(
+        "check_availability",
+        "Find which rooms are free at a date, start time and length. Use it to "
+        "answer 'what's open?' questions. If nothing is free it returns the "
+        "nearest open start times that day.",
+        CheckAvailabilityInput, check_availability, "read",
+    ),
+    Tool(
+        "update_booking",
+        "Record booking details as the caller gives them, any subset at a time. "
+        "Also use it when the caller changes an earlier answer: send just the "
+        "changed field; everything else is kept. Put fields you couldn't pin down "
+        "in `unclear`. Returns the booking state and what to do next.",
+        UpdateBookingInput, update_booking, "state",
+    ),
+    Tool(
+        "prepare_booking",
+        "When update_booking says everything is collected: checks the slot, picks "
+        "a room if none was chosen, and returns a read-back and a request_id. It "
+        "books nothing.",
+        EmptyInput, prepare_booking, "state",
+    ),
+    Tool(
+        "book_room",
+        "Book the room. Only after you read back prepare_booking's summary AND "
+        "the caller said yes in their next message. Pass prepare_booking's "
+        "request_id. Safe to retry with the same request_id.",
+        BookRoomInput, book_room, "write",
+    ),
+    Tool(
+        "decline_booking",
+        "The caller said no to the read-back, or no longer wants it, without "
+        "giving a new detail. Books nothing and keeps the details. If they gave a "
+        "new detail, use update_booking instead. This does not cancel a booking "
+        "that was already made.",
+        EmptyInput, decline_booking, "state",
+    ),
+]
 
-
-async def transfer_to_human(ctx: ToolContext, args: TransferInput) -> dict:
-    """Stub until the phone step: records the handoff and ends the booking flow."""
-    if ctx.flow.step is not Step.HANDOFF:
-        ctx.flow.hand_off(args.reason)
-    return {"transferring": True,
-            "next": "Tell the caller you're connecting them to a staff member now."}
-
+# Booking is one capability in four parts. A business gets all of them or none,
+# so its settings can't allow booking without the confirmation step.
+BOOKING_TOOLS = {"update_booking", "prepare_booking", "book_room", "decline_booking"}

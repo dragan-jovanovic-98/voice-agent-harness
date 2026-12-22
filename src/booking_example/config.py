@@ -49,7 +49,7 @@ class FacilityConfig(BaseModel):
     payment_note: str
     policies: list[str]
     # The tools this facility's agent may use. No default: leaving it out is an
-    # error, so nobody gets a tool by accident. Checked in tools.Toolbox.
+    # error, so nobody gets a tool by accident. Checked in harness.tools.Toolbox.
     tools: list[str]
 
     @model_validator(mode="after")

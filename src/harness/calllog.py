@@ -1,6 +1,6 @@
 """The call log: one JSON line per event, one file per conversation.
 
-    logs/<facility>/<session id>.jsonl
+    logs/<business>/<session id>.jsonl
 
 Every line has the wall-clock time (`t`), milliseconds since the call started
 (`ms`), the turn it belongs to (`turn`, 0 before the first), and an `event`: session_start, turn_start, llm_call, tool, turn_end,
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .providers.llm import LLM, Reply
+from .llm import LLM, Reply
 
 
 class CallLog:

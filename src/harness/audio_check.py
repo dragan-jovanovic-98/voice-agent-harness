@@ -1,4 +1,4 @@
-"""Audio check for step 3: `uv run python -m voice_agent.audio_check`.
+"""Audio check for step 3: `uv run python -m harness.audio_check`.
 
 Proves the transport works end to end, with no AI involved:
 

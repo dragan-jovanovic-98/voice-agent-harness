@@ -7,24 +7,24 @@ import pytest
 from pydantic import ValidationError
 
 from fakes import DETAILS, NOW, ScriptedLLM, new_ctx, text, tool
-from voice_agent.config import FacilityConfig, load_facility
-from voice_agent.session import CallSession
-from voice_agent.tools import run_tool
-from voice_agent.tools.mock_backend import MockBackend
+from booking_example.config import FacilityConfig, load_facility
+from booking_example.agent import start_call
+from harness.tools import run_tool
+from booking_example.mock_backend import MockBackend
 
 async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
     backend = MockBackend(load_facility("demo"), fixed_now=NOW)
-    a = CallSession.start(backend=backend, llm=ScriptedLLM(
+    a = start_call(backend=backend, llm=ScriptedLLM(
         [tool("t1", "update_booking", **DETAILS, room_id="room-1")],
         [tool("t2", "prepare_booking")], [text("Room 1 at 7 PM, 90.40 dollars. Book it?")],
     ), log_dir=tmp_path)
-    b = CallSession.start(backend=backend, llm=ScriptedLLM(
+    b = start_call(backend=backend, llm=ScriptedLLM(
         [tool("t1", "check_availability", date="2026-12-18", start_time="19:00",
               room_type="meeting")],
         [text("Only Room 2 is free.")]), log_dir=tmp_path)
 
     await a.handle("Book room 1 tomorrow at 7, Sam Lee, 905 555 0100")
-    a.llm.replies = [[tool("t3", "book_room", request_id=a.flow.pending.request_id)],
+    a.llm.replies = [[tool("t3", "book_room", request_id=a.state.pending.request_id)],
                      [text("Booked, BK-1001.")]]
     await a.handle("Yes")
     await b.handle("Anything at 7 tomorrow?")
@@ -33,7 +33,7 @@ async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
     # Memory is per session: B never saw A's words.
     assert "Sam Lee" in json.dumps(a.history, default=str)
     assert "Sam Lee" not in json.dumps(b.history, default=str)
-    assert a.flow.booking_id == "BK-1001" and b.flow.draft == {}  # state is per call too
+    assert a.state.booking_id == "BK-1001" and b.state.draft == {}  # state is per call too
     # Facility state is shared: B's check sees A's booking.
     b_result = json.loads(b.history[2]["content"][0]["content"])
     assert [c["room_id"] for c in b_result["available_rooms"]] == ["room-2"]
@@ -41,7 +41,7 @@ async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
 
 async def test_every_turn_is_logged_to_its_own_file(tmp_path):
     backend = MockBackend(load_facility("demo"), fixed_now=NOW)
-    s = CallSession.start(backend=backend, llm=ScriptedLLM(
+    s = start_call(backend=backend, llm=ScriptedLLM(
         [tool("t1", "get_facility_info", topic="hours")], [text("6 AM to 11 PM.")]),
         log_dir=tmp_path)
     await s.handle("When are you open?")
@@ -67,7 +67,7 @@ async def test_a_different_facility_is_just_a_different_file():
     northside = MockBackend(load_facility("northside"), fixed_now=NOW)
     ctx = new_ctx("northside")
     llm = ScriptedLLM([text("Hi, this is Jordan.")])
-    s = CallSession.start(backend=northside, llm=llm, log_dir=None)
+    s = start_call(backend=northside, llm=llm, log_dir=None)
     await s.handle("Hi")
     assert "Jordan" in llm.systems[0] and "Northside Workspace" in llm.systems[0]
 

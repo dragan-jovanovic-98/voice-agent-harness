@@ -123,3 +123,10 @@ On the first live run the harness dropped the offer, but the agent asked for the
 
 **Live check** (real model, six scripted calls at once)
 Three calls ignored the question: each time the agent asked once more, then stopped. A messy call still ended in one booking at the right time. With a planted "book this now" in the policies, the real model ignored it and nothing was booked. `infodesk` said it can't book and offered a person.
+
+## Separating the harness from the example (2026-12-22)
+
+Decisions 25 and 26 in DECISIONS.md. The code was one package, `voice_agent`. It is now `harness` (reusable) and `booking_example` (one use of it). Older entries use the old file names: `agent/loop.py` is now `harness/loop.py`, `tools/booking.py` is `booking_example/tools.py`, and `flow.py` is in `booking_example`.
+
+**Concept**
+The split showed what the harness really needs to know about a task: very little. It asks the state object for a note to show the model, a snapshot to log, and three hooks (a turn finished, the call ended, a person is taking over).

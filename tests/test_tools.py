@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from fakes import book, call, new_ctx
-from voice_agent.tools import run_tool
+from harness.tools import run_tool
 
 
 @pytest.fixture

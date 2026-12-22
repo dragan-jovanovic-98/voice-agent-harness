@@ -45,8 +45,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from ..providers.llm import LLM
-from ..tools import ToolContext, ToolOutcome, run_tool
+from .llm import LLM
+from .tools import ToolContext, ToolOutcome, run_tool
 
 MAX_STEPS = 8
 
@@ -54,7 +54,7 @@ INTERRUPTED = ("Not finished: the caller interrupted. The result was dropped; "
                "look it up again if you still need it.")
 GIVE_UP = "Sorry, I'm having trouble with that. Could you say it another way?"
 GOODBYE = "Thanks for calling. Goodbye."
-REFUSED = "Sorry, I can't help with that. Is there anything else about booking a room?"
+REFUSED = "Sorry, I can't help with that. Is there anything else?"
 
 
 @dataclass
@@ -115,7 +115,7 @@ async def run_turn(
             return _finish(reply, step, GIVE_UP if ctx.call.active else GOODBYE)
 
         # The model may ask for several tools in one reply. Run them
-        # concurrently: each is an independent task, and later (real booking system over
+        # concurrently: each is an independent task, and later (a real back end over
         # HTTP) this turns N round trips into one. Writes are shielded: if the
         # turn is cancelled, a booking already under way still finishes.
         tasks = [asyncio.create_task(run_tool(ctx, c.name, c.input)) for c in tool_calls]

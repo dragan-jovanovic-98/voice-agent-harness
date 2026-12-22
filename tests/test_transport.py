@@ -3,9 +3,9 @@
 import asyncio
 import threading
 
-from voice_agent.transport.base import FRAME_BYTES, PlaybackBuffer
-from voice_agent.transport.local import MAX_QUEUED_FRAMES, LocalTransport
-from voice_agent.transport.memory import MemoryTransport
+from harness.transport.base import FRAME_BYTES, PlaybackBuffer
+from harness.transport.local import MAX_QUEUED_FRAMES, LocalTransport
+from harness.transport.memory import MemoryTransport
 
 
 def test_playback_buffer_pads_with_silence_and_clears():

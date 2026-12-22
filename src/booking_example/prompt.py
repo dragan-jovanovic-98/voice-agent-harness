@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from ..config import FacilityConfig
+from .config import FacilityConfig
 
 
 BOOKING_RULES = """\

@@ -1,4 +1,4 @@
-"""Terminal chat: `uv run python -m voice_agent [facility]`.
+"""Terminal chat: `uv run python -m booking_example [facility]`.
 
 This is the outermost layer, the "transport" for now: it reads a line from
 the keyboard and prints the reply. At step 3 the keyboard becomes a
@@ -24,11 +24,13 @@ import sys
 
 import anthropic
 
+from harness.llm import ClaudeLLM
+from harness.session import CallSession
+from harness.tools import ToolOutcome
+
+from .agent import start_call
 from .config import load_facility
-from .providers.llm import ClaudeLLM
-from .session import CallSession
-from .tools import ToolOutcome
-from .tools.mock_backend import MockBackend
+from .mock_backend import MockBackend
 
 DIM, RED, RESET = "\033[2m", "\033[31m", "\033[0m"
 
@@ -65,7 +67,7 @@ def show_timing(session: CallSession) -> None:
 
 
 def show_session(session: CallSession) -> None:
-    print(f"{DIM}  session {session.id} · {session.facility.name} · "
+    print(f"{DIM}  session {session.id} · {session.backend.config.name} · "
           f"{session.turns} turns · log {session.log.path}{RESET}")
 
 
@@ -76,7 +78,7 @@ async def main() -> None:
     backend = MockBackend(facility)
 
     def new_session() -> CallSession:
-        return CallSession.start(backend=backend, llm=llm, on_tool=show_tool)
+        return start_call(backend=backend, llm=llm, on_tool=show_tool)
 
     session = new_session()
     print(f"{DIM}{facility.name} ({facility.assistant_name}) · model {llm.model}, "
@@ -101,7 +103,7 @@ async def main() -> None:
             show_session(session)
             continue
         if line == "/state":
-            print(f"{DIM}  {json.dumps(session.flow.snapshot(), indent=2)}{RESET}")
+            print(f"{DIM}  {json.dumps(session.state.snapshot(), indent=2)}{RESET}")
             continue
         if line in ("/new", "/reset"):
             session.end()

@@ -4,7 +4,7 @@ the harness builds without calling the API."""
 import datetime as dt
 from types import SimpleNamespace
 
-from voice_agent.agent.loop import GIVE_UP, run_turn
+from harness.loop import GIVE_UP, run_turn
 from fakes import ScriptedLLM, new_ctx, text, tool
 
 
@@ -26,7 +26,7 @@ async def test_update_prepare_then_book_builds_the_right_history():
     )
     first = await turn(llm, ctx, history, "Meeting room tomorrow 7 PM for an hour, Sam Lee, 905 555 0100")
     assert first.steps == 3 and first.stop_reason == "end_turn"
-    request_id = ctx.flow.pending.request_id
+    request_id = ctx.state.pending.request_id
 
     llm.replies = [[tool("t3", "book_room", request_id=request_id)],
                    [text("You're booked. Reference BK-1001.")]]

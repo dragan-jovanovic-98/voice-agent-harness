@@ -5,14 +5,14 @@ import asyncio
 import pytest
 
 from fakes import DETAILS, NOW, ScriptedLLM, book, call, new_ctx, text, tool
-from voice_agent.agent.loop import GOODBYE
-from voice_agent.flow import Step
-from voice_agent.session import CallSession
-from voice_agent.tools.mock_backend import MockBackend
+from harness.loop import GOODBYE
+from booking_example.flow import Step
+from booking_example.agent import start_call
+from booking_example.mock_backend import MockBackend
 
 
 def session(*replies):
-    return CallSession.start(backend=MockBackend(fixed_now=NOW), llm=ScriptedLLM(*replies), log_dir=None)
+    return start_call(backend=MockBackend(fixed_now=NOW), llm=ScriptedLLM(*replies), log_dir=None)
 
 
 async def prepared():
@@ -26,8 +26,8 @@ async def prepared():
 async def test_after_a_no_the_old_request_cannot_be_booked():
     ctx, request_id = await prepared()
     _, err = await call(ctx, "decline_booking")
-    assert not err and ctx.flow.step is Step.COLLECT
-    assert ctx.flow.draft["customer_name"] == "Sam Lee"  # details are kept
+    assert not err and ctx.state.step is Step.COLLECT
+    assert ctx.state.draft["customer_name"] == "Sam Lee"  # details are kept
     _, err = await call(ctx, "book_room", request_id=request_id)
     assert err and ctx.backend.bookings == []
 
@@ -37,13 +37,13 @@ async def test_declining_does_not_touch_a_booking_already_made():
     await book(ctx)
     out, err = await call(ctx, "decline_booking")
     assert err and "nothing to decline" in out
-    assert ctx.flow.step is Step.DONE and len(ctx.backend.bookings) == 1
+    assert ctx.state.step is Step.DONE and len(ctx.backend.bookings) == 1
 
 
 async def test_ending_drops_the_unconfirmed_booking_and_blocks_tools():
     ctx, request_id = await prepared()
     out, err = await call(ctx, "end_call", reason="caller done")
-    assert not err and out["unconfirmed_booking_dropped"] is True
+    assert not err and out["unconfirmed_request_dropped"] is True
     out, err = await call(ctx, "book_room", request_id=request_id)
     assert err and "call has ended" in out
     assert ctx.backend.bookings == []
@@ -86,7 +86,7 @@ async def test_a_hang_up_ends_the_same_way():
     s = session([tool("u", "update_booking", **DETAILS)], [tool("p", "prepare_booking")],
                 [text("Book it?")])
     await s.handle("Meeting room tomorrow at 7 PM")
-    assert s.flow.step is Step.CONFIRM
+    assert s.state.step is Step.CONFIRM
     s.end()
-    assert s.flow.pending is None and s.call.end_reason == "caller hung up"
+    assert s.state.pending is None and s.call.end_reason == "caller hung up"
     assert s.backend.bookings == []
