@@ -362,9 +362,14 @@ async def prepare_booking(ctx: ToolContext, args: EmptyInput) -> dict:
         "customer_name": draft["customer_name"], "customer_phone": draft["customer_phone"],
         **_price(backend, room, draft["duration_minutes"]),
     }
-    request_id = "req-" + secrets.token_hex(4)
-    flow.pending = Pending(request_id, summary, dict(flow.draft), ctx.turn)
-    flow.step = Step.CONFIRM
+    if flow.step is Step.CONFIRM and flow.pending.draft == flow.draft:
+        # Same details as the read-back already waiting: keep it, so preparing
+        # again can't restart the count of unanswered turns.
+        request_id = flow.pending.request_id
+    else:
+        request_id = "req-" + secrets.token_hex(4)
+        flow.pending = Pending(request_id, summary, dict(flow.draft), ctx.turn)
+        flow.step, flow.offer_dropped = Step.CONFIRM, False
     return {
         "read_back": summary,
         "request_id": request_id,

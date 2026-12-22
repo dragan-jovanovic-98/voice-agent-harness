@@ -19,6 +19,8 @@ book_room), and the harness applies fixed rules:
     questions. Past that, the flow moves to handoff: offer a person instead
     of asking again. This is the per-step retry limit; MAX_STEPS in the loop
     is the per-turn one. Between them the agent can't loop.
+  * A read-back the caller ignores for MAX_IGNORED turns is dropped. The agent
+    asks once more, then moves on. The details stay.
 
 Every turn the harness shows the model a snapshot of this state, so it never
 has to reconstruct "what do we have so far" from a long transcript.
@@ -45,6 +47,7 @@ DEPENDS_ON = {
 
 MAX_FAILURES = 2  # invalid answers for one field before handoff
 MAX_CLARIFY = 1   # clarifying questions for one field before handoff
+MAX_IGNORED = 2   # turns a read-back can go unanswered before it is dropped
 
 
 class Step(StrEnum):
@@ -70,6 +73,7 @@ class Pending:
     summary: dict
     draft: dict           # the draft as it was when read back
     turn: int             # the turn the read-back was given in
+    ignored: int = 0      # turns since then in which the caller didn't answer it
 
 
 @dataclass
@@ -81,6 +85,7 @@ class FlowState:
     failures: Counter = field(default_factory=Counter)
     unclear: Counter = field(default_factory=Counter)
     handoff_reason: str | None = None
+    offer_dropped: bool = False  # the caller ignored the last read-back; let it rest
 
     # ------------------------------------------------ changes
 
@@ -94,6 +99,7 @@ class FlowState:
                 if self.draft.pop(dep, None) is not None:
                     cleared.append(dep)
             self.draft[name] = value
+            self.offer_dropped = False
             self._void_read_back()
         # A good answer settles this field: its retry and clarify budgets
         # start over, so a later change ("make it 8") isn't counted against
@@ -131,6 +137,18 @@ class FlowState:
         self._void_read_back()
         return True
 
+    def turn_finished(self, turn: int) -> bool:
+        """Called after each turn. If a read-back from an earlier turn is still
+        waiting, the caller talked about something else: count it, and drop the
+        read-back at the limit. True if it was dropped."""
+        if self.step is not Step.CONFIRM or self.pending.turn >= turn:
+            return False
+        self.pending.ignored += 1
+        if self.pending.ignored < MAX_IGNORED:
+            return False
+        self.offer_dropped = True
+        return self.decline()
+
     def _void_read_back(self) -> None:
         if self.pending is not None:
             self.pending = None
@@ -159,6 +177,9 @@ class FlowState:
         if self.pending and self.step is Step.CONFIRM:
             snap["waiting_for_yes"] = {"request_id": self.pending.request_id,
                                        **self.pending.summary}
+            snap["times_ignored"] = self.pending.ignored
+        if self.offer_dropped:
+            snap["offer_dropped"] = True
         if self.booking_id:
             snap["booked"] = self.booking_id
         if self.handoff_reason:

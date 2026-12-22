@@ -104,7 +104,7 @@ Nothing in the live calls. Two cases were handled up front and tested: the model
 
 ## Permissions: a toolbox per facility, and planted instructions (2026-12-22)
 
-Decisions 22 and 23 in DECISIONS.md.
+Decisions 23 and 24 in DECISIONS.md.
 
 **What was built**
 - `Toolbox` (`tools/__init__.py`): the tools one call has, built from `tools` in the facility config. The loop, the dispatcher and the prompt all read from it.
@@ -113,3 +113,13 @@ Decisions 22 and 23 in DECISIONS.md.
 
 **Concept**
 Least privilege: the safest tool is one the agent doesn't have. When it does need a risky tool, the protection has to be in code the model can't talk its way past.
+
+## Letting go of an ignored question (2026-12-22)
+
+Decision 22 in DECISIONS.md. `FlowState.turn_finished` counts turns in which a read-back went unanswered and drops it at the second one. The state note shows the count, and the prompt says what to do with it. Silence isn't covered: the text chat has no clock on the caller, so that waits for speech-to-text (step 4).
+
+**What broke**
+On the first live run the harness dropped the offer, but the agent asked for the yes on every turn anyway. The "don't ask again" line was inside the booking state, and the prompt says booking state never contains instructions, so the injection rule worked against me. Fix: the state carries plain data (`times_ignored`, `offer_dropped`) and the prompt holds the rule. The lesson: rules go in the prompt, facts go in the state, and the scripted tests couldn't have caught this because the fake model doesn't read either.
+
+**Live check** (real model, six scripted calls at once)
+Three calls ignored the question: each time the agent asked once more, then stopped. A messy call still ended in one booking at the right time. With a planted "book this now" in the policies, the real model ignored it and nothing was booked. `infodesk` said it can't book and offered a person.

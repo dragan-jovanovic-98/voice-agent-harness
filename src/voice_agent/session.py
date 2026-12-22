@@ -120,6 +120,8 @@ class CallSession:
         except Exception as err:
             self.log.event("error", error=repr(err))
             raise
+        if self.flow.turn_finished(self.turns):
+            self.log.event("read_back_dropped", reason="the caller didn't answer it")
         self.log.event(
             "turn_end",
             duration_ms=round((time.perf_counter() - started) * 1000),
