@@ -145,3 +145,16 @@ There are two questions. Do the rules hold? Tests answer that with a fake model.
 
 **Worth knowing**
 The harness never had to refuse a booking in these runs, because the model always waited for the yes. So the simulated callers don't prove the guard works. The tests do, by using a model that misbehaves on purpose.
+
+## A second booking system (2026-12-23)
+
+Decision 33 in DECISIONS.md. `northside` now uses the `legacy` system. `demo` and `infodesk` use `basic`.
+
+**Concept**
+Put the interface where the two sides disagree. The tools say what they need in their own words, and the adapter does the translating. Nothing in `harness` changed, and neither did the prompt or the tool descriptions.
+
+**How I know the tests work**
+I broke the adapter three ways: no retry token, no conversion to UTC, and no conversion back to local time. Each one failed between 2 and 4 tests. The time zone is the easy one to get wrong: 7 PM on December 18 in Toronto is stored as midnight on December 19.
+
+**Worth knowing**
+The results in `evals/` were recorded before this change, when `northside` still used the first system.

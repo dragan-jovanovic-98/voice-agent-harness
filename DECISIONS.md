@@ -97,6 +97,9 @@ A business's settings choose its hours, prices, and tools. They can't turn off t
 **26. The harness and the example are separate packages.**
 `harness` holds the loop, tool rules, sessions, logs, and audio. `booking_example` holds the booking details, steps, and tools. The example imports the harness, never the other way round, and a test checks that. A second tiny agent in the tests, one that only takes messages, runs on the same harness. The confirmation step stays in the example because what needs a yes, and what must be read back, depends on the task.
 
+**33. The tools talk to an interface, and each booking system gets an adapter.**
+The interface has only what the tools use: rooms, prices, is it free, and book. Everything odd about a system stays in its adapter, so its time format or error codes never reach the tools or the model. The alternative is an "if this system" check inside each tool, which spreads through the code with every new system. The adapter also has to keep the safety promises: it passes our request id on as the vendor's retry token. Without that, a retry can fail or book twice. A system with no such field would need its own fix, such as looking for the booking before trying again.
+
 ## Measuring it
 
 **27. Tests for the rules, simulated callers for the behaviour.**
@@ -126,4 +129,5 @@ Low effort also passed 55 of 55 and was about 0.1 s faster on a typical turn. Th
 - **Settings are JSON files.** In production they would be in a database, with the same checks when they load.
 - **One booking at a time.** A second one can follow on the same call, but "Tuesday and Thursday" can't be collected together. The next step would be a list of bookings with the same fields, with no new states.
 - **The model judges what counts as a yes or a no.** The harness only checks that the caller spoke after the read-back. So a model fooled for two turns in a row could still treat an unrelated sentence as a yes. Closing that would need a check outside the model, such as a texted code.
+- **Both booking systems are made up.** They prove the split works, not that a real vendor will fit. A real one is slower, fails in more ways, and is called over a network, so the interface would become async.
 - **Bookings and request ids are in memory.** In production the request id would be a unique column in the database.

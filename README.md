@@ -80,15 +80,24 @@ The model can ask for anything. These rules are in code, so persuading the model
 | A call has only its own business's tools | `Toolbox` in [`harness/tools.py`](src/harness/tools.py) | [`test_permissions.py`](tests/test_permissions.py) |
 | Bad arguments never reach a tool | `_dispatch` in [`harness/tools.py`](src/harness/tools.py) | [`test_loop.py`](tests/test_loop.py) |
 | No booking until the caller has answered a read-back | `book_room` in [`booking_example/tools.py`](src/booking_example/tools.py) | [`test_flow.py`](tests/test_flow.py) |
-| A retry can't book twice | `create_booking` in [`mock_backend.py`](src/booking_example/mock_backend.py) | [`test_flow.py`](tests/test_flow.py) |
+| A retry can't book twice | `create_booking` in each booking system | [`test_booking_systems.py`](tests/test_booking_systems.py) |
 | Hidden instructions can't book in the turn the model reads them, even if it obeys | the first and third rules together | [`test_permissions.py`](tests/test_permissions.py) |
 | Settings can't switch the yes off | [`config.py`](src/booking_example/config.py) rejects unknown settings | [`test_permissions.py`](tests/test_permissions.py) |
 
 One gap remains: code checks that the caller spoke after the read-back, but the model decides whether they said yes. The simulated callers measure that part.
 
+### Two booking systems, one set of tools
+
+Businesses use different booking software, and the agent shouldn't have to care. The tools are written against a small interface, [`booking_system.py`](src/booking_example/booking_system.py), and each business's settings name the system it uses.
+
+- **`basic`** already speaks the tools' language.
+- **`legacy`** is awkward on purpose: times in UTC, prices per half hour as text, and its own field names and error codes. [`legacy_adapter.py`](src/booking_example/legacy_adapter.py) does all the translating.
+
+Both are made up and in memory. [`test_booking_systems.py`](tests/test_booking_systems.py) runs the same tests on both, and checks that the model sees exactly the same thing whichever one it's using.
+
 ### Settings
 
-Each business has a settings file in [`facilities/`](src/booking_example/facilities) with its hours, prices, and allowed tools. All of them are made up. Settings can't switch off the required yes, because that rule is in the code. The settings are JSON files here; in production they would be in a database.
+Each business has a settings file in [`facilities/`](src/booking_example/facilities) with its hours, prices, booking system, and allowed tools. All of them are made up. Settings can't switch off the required yes, because that rule is in the code. The settings are JSON files here; in production they would be in a database.
 
 `infodesk` is a business whose agent can answer questions but can't book:
 
@@ -131,11 +140,11 @@ Adding `--judge` has a model read each transcript for things code can't check, s
 
 ## Status
 
-It works as a text chat. Microphone and speaker audio work on their own (`uv run python -m harness.audio_check`), but speech-to-text and text-to-speech are not connected yet. The booking system is a stand-in that keeps bookings in memory. Transferring to a person only records the request.
+It works as a text chat. Microphone and speaker audio work on their own (`uv run python -m harness.audio_check`), but speech-to-text and text-to-speech are not connected yet. Both booking systems are stand-ins that keep bookings in memory. Transferring to a person only records the request.
 
-**In scope so far:** the parts that control what the agent can do, and a way to measure it. **Left out on purpose:** speech, a real booking system, and a database. Speech plugs into the audio interface in `transport/`. The booking tools still talk directly to the stand-in, so a real booking system needs an adapter first.
+**In scope so far:** the parts that control what the agent can do, and a way to measure it. **Left out on purpose:** speech, a real booking system, and a database. Speech plugs into the audio interface in `transport/`. A real booking system needs its own adapter, and its calls would go over a network, so the interface would become async.
 
-**Next, in order:** a second booking system behind the same tools, hand-rated transcripts to check the judge, then speech.
+**Next, in order:** hand-rated transcripts to check the judge, then speech.
 
 - [DECISIONS.md](DECISIONS.md): each design choice and why, plus known limits.
 - [HARNESS_NOTES.md](HARNESS_NOTES.md): what each step taught, and what broke.
