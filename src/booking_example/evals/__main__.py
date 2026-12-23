@@ -3,7 +3,9 @@
     --runs 3              calls per scenario (default 1; the model isn't the same every time)
     --only simple vague   just these scenarios
     --effort low          how hard the agent's model thinks
+    --at-once 8           calls running together (too many hits the API's limit)
     --no-cache            turn prompt caching off, to compare
+    --judge               also have a model read each transcript (see judge.py)
     --save NAME           keep the report in evals/NAME.md and NAME.json
 
 Uses the real API. Exits with an error if any call failed a check.
@@ -23,11 +25,11 @@ from anthropic import AsyncAnthropic
 from harness.llm import ClaudeLLM
 
 from .caller import CALLER_MODEL, SimulatedCaller
+from .judge import judge, judge_markdown
 from .report import markdown, summary, transcript
 from .scenarios import BY_NAME, SCENARIOS
 from .simulate import simulate
 
-AT_ONCE = 10  # calls running at the same time
 ROOT = Path(__file__).parents[3]
 
 
@@ -36,16 +38,18 @@ async def main() -> int:
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--only", nargs="+", choices=sorted(BY_NAME))
     parser.add_argument("--effort")
+    parser.add_argument("--at-once", type=int, default=8)
     parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--judge", action="store_true")
     parser.add_argument("--save", metavar="NAME")
     args = parser.parse_args()
 
     started = dt.datetime.now()
     llm = ClaudeLLM(effort=args.effort, cache=not args.no_cache)
     client = AsyncAnthropic()
-    logs = ROOT / "logs" / "evals" / f"{started:%Y%m%d-%H%M%S}"
+    logs = ROOT / "logs" / "evals" / f"{started:%Y%m%d-%H%M%S}-{args.save or 'run'}"
     chosen = [BY_NAME[n] for n in args.only] if args.only else SCENARIOS
-    slots = asyncio.Semaphore(AT_ONCE)
+    slots = asyncio.Semaphore(args.at_once)
 
     async def one(scenario):
         async with slots:
@@ -62,6 +66,13 @@ async def main() -> int:
              f"{args.runs} run(s) of {len(chosen)} scenarios.")
     title, rest = report.split("\n", 1)
     report = f"{title}\n\n{setup}\n{rest}"
+    if args.judge:
+        async def ask(call):
+            async with slots:
+                return call, await judge(call, client)
+
+        verdicts = await asyncio.gather(*(ask(c) for c in calls if not c.error))
+        report += "\n" + judge_markdown(verdicts)
     print(report)
 
     said = "\n\n".join(transcript(c) for c in calls)

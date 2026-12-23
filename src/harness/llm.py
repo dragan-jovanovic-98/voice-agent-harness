@@ -46,7 +46,7 @@ class ClaudeLLM:
         model: str | None = None,
         effort: str | None = None,
         max_tokens: int = 16000,
-        cache: bool = False,
+        cache: bool = True,
     ) -> None:
         # Credentials come from the environment (ANTHROPIC_API_KEY or an
         # `ant auth login` profile). Never pass a key in code.
@@ -67,6 +67,8 @@ class ClaudeLLM:
             tools=tools,
             output_config={"effort": self.effort},
         )
+        # Every call resends the prompt, the tools and the whole history. This lets
+        # the API reuse the part it has already seen, at a tenth of the price.
         if self.cache:
             request["cache_control"] = {"type": "ephemeral"}
         if self.model in FALLBACK_MODELS:

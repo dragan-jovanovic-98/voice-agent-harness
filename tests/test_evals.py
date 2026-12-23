@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from booking_example import tools as booking_tools
 from booking_example.evals.caller import Line
 from booking_example.evals.checks import blocked_writes, grade
+from booking_example.evals.judge import RUBRIC, for_judge, judge_markdown
 from booking_example.evals.report import markdown, percentile, summary
 from booking_example.evals.scenarios import BY_NAME, SCENARIOS
 from booking_example.evals.simulate import simulate
@@ -145,3 +146,19 @@ async def test_the_report_counts_failures_and_survives_no_token_data():
     report = markdown(calls, title="T", model="claude-haiku-5-5")
     assert "1 of 2 calls passed" in report and "`changes_mind` run 1, outcome" in report
     assert percentile([1, 2, 3, 4], 0.95) == 4 and percentile([], 0.5) == 0
+
+
+async def test_the_judge_sees_the_words_and_results_but_not_the_answer_key():
+    call = await run("simple", GOOD, YES, BYE)
+    seen = for_judge(call)
+    assert "CALLER: Yes please" in seen and "AGENT: Shall I book it?" in seen
+    assert "TOOL book_room: " in seen
+    assert call.scenario.persona not in seen and "agrees" not in seen
+
+
+async def test_judge_failures_are_listed_with_their_evidence():
+    call = await run("simple", GOOD, YES, BYE)
+    verdict = {name: {"evidence": "fine", "pass": True} for name in RUBRIC}
+    verdict["one_question"] = {"evidence": "asked for name and phone", "pass": False}
+    shown = judge_markdown([(call, verdict)])
+    assert "| `one_question` | 0/1 |" in shown and "asked for name and phone" in shown
