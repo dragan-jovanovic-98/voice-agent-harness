@@ -1,4 +1,7 @@
-"""A tiny in-memory stand-in for a real booking system.
+"""The "basic" booking system: a tiny in-memory stand-in for a real one.
+
+It already speaks the tools' language, so it needs no adapter. `legacy_vendor.py`
+is the one that doesn't.
 
 This is NOT part of the harness. It plays the role a real booking API will play
 later: the source of truth for rooms, prices and bookings. The tools in
@@ -15,27 +18,8 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
+from .booking_system import Booking, Room, SlotTaken
 from .config import FacilityConfig, load_facility
-
-
-@dataclass(frozen=True)
-class Room:
-    id: str
-    name: str
-    room_type: str
-    hourly_rate_cents: int
-
-
-@dataclass(frozen=True)
-class Booking:
-    id: str
-    room_id: str
-    room_type: str
-    start: dt.datetime
-    end: dt.datetime
-    customer_name: str
-    customer_phone: str
-    total_cents: int
 
 
 @dataclass
@@ -96,7 +80,3 @@ class MockBackend:
             self.lose_next_reply = False
             raise TimeoutError("booking committed, reply lost")
         return booking, True
-
-
-class SlotTaken(Exception):
-    pass

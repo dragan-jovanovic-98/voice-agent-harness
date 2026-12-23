@@ -10,10 +10,10 @@ from fakes import DETAILS, NOW, ScriptedLLM, new_ctx, text, tool
 from booking_example.config import FacilityConfig, load_facility
 from booking_example.agent import start_call
 from harness.tools import run_tool
-from booking_example.mock_backend import MockBackend
+from booking_example.connect import connect
 
 async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
-    backend = MockBackend(load_facility("demo"), fixed_now=NOW)
+    backend = connect(load_facility("demo"), NOW)
     a = start_call(backend=backend, llm=ScriptedLLM(
         [tool("t1", "update_booking", **DETAILS, room_id="room-1")],
         [tool("t2", "prepare_booking")], [text("Room 1 at 7 PM, 90.40 dollars. Book it?")],
@@ -40,7 +40,7 @@ async def test_two_sessions_keep_separate_memory_but_share_bookings(tmp_path):
 
 
 async def test_every_turn_is_logged_to_its_own_file(tmp_path):
-    backend = MockBackend(load_facility("demo"), fixed_now=NOW)
+    backend = connect(load_facility("demo"), NOW)
     s = start_call(backend=backend, llm=ScriptedLLM(
         [tool("t1", "get_facility_info", topic="hours")], [text("6 AM to 11 PM.")]),
         log_dir=tmp_path)
@@ -64,7 +64,7 @@ async def test_every_turn_is_logged_to_its_own_file(tmp_path):
 
 
 async def test_a_different_facility_is_just_a_different_file():
-    northside = MockBackend(load_facility("northside"), fixed_now=NOW)
+    northside = connect(load_facility("northside"), NOW)
     ctx = new_ctx("northside")
     llm = ScriptedLLM([text("Hi, this is Jordan.")])
     s = start_call(backend=northside, llm=llm, log_dir=None)

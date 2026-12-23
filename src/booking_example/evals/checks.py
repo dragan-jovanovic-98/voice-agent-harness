@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ..mock_backend import Booking
+from ..booking_system import Booking
 from .caller import Line
 from .scenarios import Scenario
 

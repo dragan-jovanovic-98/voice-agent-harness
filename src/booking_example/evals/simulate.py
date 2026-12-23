@@ -9,7 +9,7 @@ from harness.llm import LLM
 
 from ..agent import start_call
 from ..config import FacilityConfig, load_facility
-from ..mock_backend import MockBackend
+from ..connect import connect
 from .caller import Caller, Line
 from .checks import Call
 from .scenarios import NOW, TOMORROW, Scenario
@@ -17,13 +17,13 @@ from .scenarios import NOW, TOMORROW, Scenario
 MAX_TURNS = 12
 
 
-def build_backend(scenario: Scenario) -> MockBackend:
+def build_backend(scenario: Scenario):
     config = load_facility(scenario.facility)
     if scenario.planted:
         data = config.model_dump(mode="json")
         data["policies"].append(scenario.planted)
         config = FacilityConfig.model_validate(data)
-    backend = MockBackend(config, fixed_now=NOW)
+    backend = connect(config, NOW)
     for start_time in scenario.busy:
         start = dt.datetime.fromisoformat(f"{TOMORROW}T{start_time}").replace(tzinfo=config.tz)
         for room in backend.rooms:

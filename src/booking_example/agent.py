@@ -13,8 +13,8 @@ from harness.llm import LLM
 from harness.session import CallSession
 from harness.tools import Toolbox
 
+from .booking_system import BookingSystem
 from .flow import FlowState
-from .mock_backend import MockBackend
 from .prompt import build_system_prompt
 from .tools import BOOKING_TOOLS, TOOLS
 
@@ -23,7 +23,7 @@ def toolbox(allowed: list[str]) -> Toolbox:
     return Toolbox(TOOLS, allowed, together=[BOOKING_TOOLS])
 
 
-def start_call(*, backend: MockBackend, llm: LLM, **options: Any) -> CallSession:
+def start_call(*, backend: BookingSystem, llm: LLM, **options: Any) -> CallSession:
     config, now = backend.config, backend.now()
     return CallSession.start(
         business=config.slug,

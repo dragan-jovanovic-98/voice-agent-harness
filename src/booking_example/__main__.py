@@ -30,7 +30,7 @@ from harness.tools import ToolOutcome
 
 from .agent import start_call
 from .config import load_facility
-from .mock_backend import MockBackend
+from .connect import connect
 
 DIM, RED, RESET = "\033[2m", "\033[31m", "\033[0m"
 
@@ -75,7 +75,7 @@ async def main() -> None:
     facility = load_facility(sys.argv[1] if len(sys.argv) > 1 else None)
     llm = ClaudeLLM()
     # One back end per facility, shared by every session (caller) in this process.
-    backend = MockBackend(facility)
+    backend = connect(facility)
 
     def new_session() -> CallSession:
         return start_call(backend=backend, llm=llm, on_tool=show_tool)

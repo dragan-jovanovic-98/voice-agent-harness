@@ -21,6 +21,7 @@
     "Payment is at the front desk on arrival.",
     "No food in the studios."
   ],
+  "booking_system": "legacy",
   "tools": [
     "get_facility_info", "check_availability", "update_booking", "prepare_booking",
     "book_room", "decline_booking", "end_call", "transfer_to_human"

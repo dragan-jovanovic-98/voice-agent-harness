@@ -12,7 +12,7 @@ from booking_example.config import load_facility
 from booking_example.flow import FlowState
 from booking_example.agent import toolbox
 from harness.tools import ToolContext, run_tool
-from booking_example.mock_backend import MockBackend
+from booking_example.connect import connect
 
 NOW = dt.datetime(2026, 12, 17, 10, 0, tzinfo=ZoneInfo("America/Toronto"))  # a Thursday
 
@@ -30,7 +30,7 @@ def text(t):
 
 def new_ctx(facility="demo", turn=1):
     config = load_facility(facility)
-    return ToolContext(MockBackend(config, fixed_now=NOW), FlowState(), toolbox(config.tools), turn)
+    return ToolContext(connect(config, NOW), FlowState(), toolbox(config.tools), turn)
 
 
 async def call(ctx, name, **args):

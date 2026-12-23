@@ -15,6 +15,7 @@ import datetime as dt
 import os
 from functools import cached_property
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -48,6 +49,9 @@ class FacilityConfig(BaseModel):
     rooms: list[RoomConfig] = Field(min_length=1)
     payment_note: str
     policies: list[str]
+    # Which booking software this facility uses. No default, for the same reason
+    # as `tools` below. `connect.py` turns the name into something to talk to.
+    booking_system: Literal["basic", "legacy"]
     # The tools this facility's agent may use. No default: leaving it out is an
     # error, so nobody gets a tool by accident. Checked in harness.tools.Toolbox.
     tools: list[str]

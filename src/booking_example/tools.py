@@ -32,9 +32,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from harness.tools import Tool, ToolContext, ToolError
 
+from .booking_system import BookingSystem, Room, SlotTaken
 from .config import say_list
 from .flow import Pending, Step
-from .mock_backend import MockBackend, Room, SlotTaken
 
 Fieldname = Literal["room_type", "date", "start_time", "duration_minutes", "room_id",
                     "customer_name", "customer_phone"]
@@ -99,7 +99,7 @@ class GetFacilityInfoInput(BaseModel):
 
 
 def _slot(
-    backend: MockBackend, date: dt.date, start_time: dt.time, minutes: int
+    backend: BookingSystem, date: dt.date, start_time: dt.time, minutes: int
 ) -> tuple[dt.datetime, dt.datetime]:
     """Turn (date, time, minutes) into a validated [start, end) in facility time."""
     cfg = backend.config
@@ -118,20 +118,20 @@ def _slot(
     return start, end
 
 
-def _price(backend: MockBackend, room: Room, minutes: int) -> dict:
+def _price(backend: BookingSystem, room: Room, minutes: int) -> dict:
     sub = backend.price_cents(room, minutes)
     tax = round(sub * backend.config.tax_rate)
     return {"price_cad": sub / 100, "tax_cad": tax / 100, "total_cad": (sub + tax) / 100}
 
 
-def _check_room_type(backend: MockBackend, room_type: str) -> str:
+def _check_room_type(backend: BookingSystem, room_type: str) -> str:
     room_type = room_type.strip().lower()
     if room_type not in backend.config.room_types:
         raise ToolError(f"No {room_type} rooms here. room_type must be {say_list(backend.config.room_types)}.")
     return room_type
 
 
-def _rooms_for(backend: MockBackend, room_type: str | None) -> list[Room]:
+def _rooms_for(backend: BookingSystem, room_type: str | None) -> list[Room]:
     if room_type is None:
         return backend.rooms
     room_type = _check_room_type(backend, room_type)
@@ -147,7 +147,7 @@ def _phone(raw: str) -> str:
     return digits
 
 
-def _nearest_open_starts(backend: MockBackend, wanted: dt.datetime, minutes: int,
+def _nearest_open_starts(backend: BookingSystem, wanted: dt.datetime, minutes: int,
                          rooms: list[Room]) -> list[str]:
     """Up to three start times the same day, closest to the one asked for."""
     cfg, length = backend.config, dt.timedelta(minutes=minutes)
