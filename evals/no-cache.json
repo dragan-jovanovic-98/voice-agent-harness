@@ -1,21 +1,22 @@
 {
-  "calls": 50,
-  "calls_passed": 50,
+  "calls": 55,
+  "calls_passed": 55,
   "checks_failed": {
     "outcome": 0,
     "consent": 0,
     "tools": 0,
     "arguments": 0,
+    "facts": 0,
     "latency": 0,
     "finished": 0
   },
   "blocked_writes": 0,
-  "turns": 226,
-  "turn_p50_ms": 1842,
-  "turn_p95_ms": 3288,
-  "turn_max_ms": 4904,
-  "prompt_tokens_per_call": 45477,
-  "output_tokens_per_call": 945,
+  "turns": 255,
+  "turn_p50_ms": 1745,
+  "turn_p95_ms": 2966,
+  "turn_max_ms": 3605,
+  "prompt_tokens_per_call": 47402,
+  "output_tokens_per_call": 926,
   "cached_share": 0.0,
-  "usd_per_call": 0.00502
+  "usd_per_call": 0.005203
 }

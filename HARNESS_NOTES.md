@@ -130,3 +130,18 @@ Decisions 25 and 26 in DECISIONS.md. The code was one package, `voice_agent`. It
 
 **Concept**
 The split showed what the harness really needs to know about a task: very little. It asks the state object for a note to show the model, a snapshot to log, and three hooks (a turn finished, the call ended, a person is taking over).
+
+## Simulated callers (2026-12-23)
+
+Decisions 27 to 32 in DECISIONS.md. `booking_example/evals/` has the scenarios, the simulated caller, the checks, an optional judge, and the report. Results are in `evals/`.
+
+**Concept**
+There are two questions. Do the rules hold? Tests answer that with a fake model. Does the real model behave well inside the rules? Only running it can answer that.
+
+**What broke**
+- **A made-up booking length.** The judge flagged the agent for offering "60, 90 or 120 minutes" when no tool had said so. The numbers were an example in a tool description, and every business shares those descriptions. At `northside`, which has no 90-minute bookings, the agent offered 90 in 7 of 8 calls. The booking code would have refused it, so nothing wrong could be booked, but callers were told something untrue. My scenarios missed it because every booking happened at one business. Fix: the description has no numbers, and `update_booking` returns the lengths that business offers. The lesson: a tool description is part of the prompt, so it can't hold facts about one business.
+- **"Booked" too early.** The judge also caught "I have Room 1 booked for Sam Lee. Shall I book it?" The data was right and the words were wrong. A prompt rule fixed that phrase. The question it failed went from 47 to 52 of 55, and the agent still sometimes says "Room 1 is set".
+- **My own test run.** 30 calls at once hit the API's limit on simultaneous requests, and 9 of 150 calls failed. I threw those numbers away, including the timings, and reran at 12 at once.
+
+**Worth knowing**
+The harness never had to refuse a booking in these runs, because the model always waited for the yes. So the simulated callers don't prove the guard works. The tests do, by using a model that misbehaves on purpose.

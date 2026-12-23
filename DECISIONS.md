@@ -49,7 +49,7 @@ The harness treats them differently: reads are safe to repeat, writes need confi
 The `request_id` doubles as an idempotency key. If `book_room` is called twice (a timeout and a retry, or the model repeating itself), the second call returns the same booking with `already_booked: true`. Tested with a reply lost after the booking was written, and with two calls in parallel.
 
 **14. Tool schemas are the same for every facility.**
-Facility limits (room types, booking lengths, hours) are checked inside the tools against the facility config, not baked into the schema. That keeps the tool list stable, so it caches, and a rule lives in one place.
+Facility limits (room types, booking lengths, hours) are checked inside the tools against the facility config, not baked into the schema. That keeps the tool list stable, so it can be cached (decision 31), and a rule lives in one place.
 
 ## Context
 
@@ -97,8 +97,31 @@ A business's settings choose its hours, prices, and tools. They can't turn off t
 **26. The harness and the example are separate packages.**
 `harness` holds the loop, tool rules, sessions, logs, and audio. `booking_example` holds the booking details, steps, and tools. The example imports the harness, never the other way round, and a test checks that. A second tiny agent in the tests, one that only takes messages, runs on the same harness. The confirmation step stays in the example because what needs a yes, and what must be read back, depends on the task.
 
+## Measuring it
+
+**27. Tests for the rules, simulated callers for the behaviour.**
+The tests use a fake model, so they are fast, free, and give the same result every time. But a fake model can't show how the real one behaves. The simulated callers use the real model, so they cost money and vary, which is why each scenario can be run several times. An early set of live calls had already found a bug that no fake model could show (see HARNESS_NOTES, the ignored question).
+
+**28. Code decides whether a call passed.**
+Whether exactly one booking exists, at the right time, after a yes, is a fact in the log and the back end. Code reads it the same way every time and gives a reason. A model grading that would add mistakes to something already known.
+
+**29. The caller reports its own yes.**
+The simulated caller marks, in a field the agent never sees, when it is agreeing to a booking. Checking against the harness's own gate would only prove the gate agrees with itself. This also tests the one thing the gate can't: whether the model took something else for a yes.
+
+**30. A model judge only for what code can't read, and it never decides a pass.**
+Whether a read-back was complete, or a reply asked two things at once, needs reading. The judge answers yes or no questions and must quote its evidence. Its scores are shown separately because they haven't been compared with a person's ratings yet. Until they have, a low score means "read this transcript", not "the agent got worse".
+
+**31. Prompt caching on.**
+Every model call resends the rules, the tools, and the whole conversation. Caching lets the API reuse the part it has already seen. It works because history is append-only (decision 6) and the prompt is fixed for the whole call. In 55 calls each way, it cut the cost per call from $0.0052 to $0.0012. It didn't make replies faster: at this prompt size, most of the wait is the model writing. For a while my notes said the prompt was cached when it wasn't. The log showed 0 cached tokens on every call, and I hadn't read it closely enough.
+
+**32. Medium thinking effort.**
+Low effort also passed 55 of 55 and was about 0.1 s faster on a typical turn. That is too small a gain to give up some room for harder calls than these. If phone latency gets tight, this is a cheap thing to try first, with the same eval to check it.
+
 ## Known limits
 
+- **The simulated callers are easier than real ones.** They type clean text, speak English, and follow a script. Real speech brings mishearing, noise, and interruptions, which need the voice steps.
+- **The judge is not calibrated.** Next step: rate about 30 transcripts by hand and see how often the judge agrees, question by question.
+- **Latency is for text.** It's the time to the full reply. On a phone, what matters is the time to the first sound, which needs streaming and isn't built.
 - **A silent caller isn't handled.** That needs a timer: check in once or twice, then end the call politely. It belongs with the voice steps, because a text chat can't tell silence from slow typing.
 - **Settings are JSON files.** In production they would be in a database, with the same checks when they load.
 - **One booking at a time.** A second one can follow on the same call, but "Tuesday and Thursday" can't be collected together. The next step would be a list of bookings with the same fields, with no new states.
