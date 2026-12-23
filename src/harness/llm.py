@@ -46,6 +46,7 @@ class ClaudeLLM:
         model: str | None = None,
         effort: str | None = None,
         max_tokens: int = 16000,
+        cache: bool = False,
     ) -> None:
         # Credentials come from the environment (ANTHROPIC_API_KEY or an
         # `ant auth login` profile). Never pass a key in code.
@@ -53,6 +54,7 @@ class ClaudeLLM:
         self.model = model or os.environ.get("VOICE_AGENT_MODEL", DEFAULT_MODEL)
         self.effort = effort or os.environ.get("VOICE_AGENT_EFFORT", DEFAULT_EFFORT)
         self.max_tokens = max_tokens
+        self.cache = cache
 
     async def complete(
         self, *, system: str, messages: list[dict], tools: list[dict]
@@ -65,6 +67,8 @@ class ClaudeLLM:
             tools=tools,
             output_config={"effort": self.effort},
         )
+        if self.cache:
+            request["cache_control"] = {"type": "ephemeral"}
         if self.model in FALLBACK_MODELS:
             return await self.client.beta.messages.create(
                 betas=[FALLBACK_BETA], fallbacks="default", **request

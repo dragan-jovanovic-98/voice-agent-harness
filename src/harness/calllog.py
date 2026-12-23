@@ -73,6 +73,7 @@ class LoggedLLM:
             input_tokens=getattr(usage, "input_tokens", None),
             output_tokens=getattr(usage, "output_tokens", None),
             cache_read_tokens=getattr(usage, "cache_read_input_tokens", None),
+            cache_write_tokens=getattr(usage, "cache_creation_input_tokens", None),
             tool_calls=[b.name for b in reply.content if b.type == "tool_use"],
         )
         return reply

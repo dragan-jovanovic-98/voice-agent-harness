@@ -30,6 +30,7 @@ class Room:
 class Booking:
     id: str
     room_id: str
+    room_type: str
     start: dt.datetime
     end: dt.datetime
     customer_name: str
@@ -87,7 +88,7 @@ class MockBackend:
             raise SlotTaken(room.name)
         subtotal = self.price_cents(room, int((end - start).total_seconds() // 60))
         total = round(subtotal * (1 + self.config.tax_rate))
-        booking = Booking(f"BK-{self._next_id}", room.id, start, end, name, phone, total)
+        booking = Booking(f"BK-{self._next_id}", room.id, room.room_type, start, end, name, phone, total)
         self._next_id += 1
         self.bookings.append(booking)
         self.by_request[request_id] = booking
