@@ -5,6 +5,7 @@ does whatever the planted text says. A test that relied on the model noticing
 would only show that this model noticed this wording today.
 """
 
+import json
 import pytest
 
 from fakes import DETAILS, NOW, ScriptedLLM, call, new_ctx, text, tool
@@ -33,6 +34,16 @@ async def test_the_model_is_only_shown_its_facilitys_tools():
                               "end_call", "transfer_to_human"]
     # The prompt doesn't describe tools it doesn't have, either.
     assert "book_room" not in s.system and "can't make" in s.system
+
+
+def test_tool_descriptions_hold_no_facts_about_one_facility():
+    # The schemas are shared, so a length or price in one would be told to every caller.
+    for name in ("demo", "northside"):
+        config = load_facility(name)
+        specs = json.dumps(toolbox(config.tools).specs)
+        assert "90 or 120" not in specs
+        for fact in [r.name for r in config.rooms] + [config.address]:
+            assert fact not in specs
 
 
 async def test_a_tool_it_was_not_given_does_not_exist():

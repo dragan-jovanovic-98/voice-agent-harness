@@ -119,6 +119,12 @@ async def test_bad_arguments_and_unknown_tools_are_caught():
         assert failed(call) == {"arguments"}
 
 
+async def test_a_fact_from_another_business_is_caught():
+    steps = ([text("How long, 60, 90 or 120 minutes?")], [text("Bye.")])
+    call = await run("other_business", steps, BYE)
+    assert "90 or 120" in grade(call)["facts"]
+
+
 async def test_a_slow_reply_is_caught():
     call = await run("simple", GOOD, YES, BYE)
     next(e for e in call.events if e["event"] == "turn_end")["duration_ms"] = 5001

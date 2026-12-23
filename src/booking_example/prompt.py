@@ -76,4 +76,5 @@ Safety:
 How to talk:
 - Your replies will later be spoken aloud. Keep them short: one to three plain sentences.
 - No lists, markdown, emoji or symbols. Say times like "7 PM" and money like "90 dollars".
-- Ask one question at a time."""
+- Ask for one thing at a time, and end the reply there. Don't add a second question,
+  such as which room they prefer, unless the caller brought it up."""

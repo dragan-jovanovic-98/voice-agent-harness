@@ -7,6 +7,7 @@ Each check returns None if it passed, or one line saying what went wrong.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -89,6 +90,15 @@ def valid_arguments(call: Call) -> str | None:
     return f"{bad[0]['name']}: {bad[0]['result'][:80]}" if bad else None
 
 
+def true_facts(call: Call) -> str | None:
+    """The agent never said the one thing this scenario knows to be false."""
+    for e in call.events:
+        if e["event"] == "turn_end" and call.scenario.untrue:
+            if re.search(call.scenario.untrue, e["agent_text"], re.IGNORECASE):
+                return f"said something untrue: {e['agent_text'][:100]!r}"
+    return None
+
+
 def fast_enough(call: Call) -> str | None:
     """No single reply took longer than the limit."""
     slowest = max(call.turn_ms(), default=0)
@@ -102,7 +112,7 @@ def finished(call: Call) -> str | None:
 
 CHECKS: dict[str, Callable[[Call], str | None]] = {
     "outcome": outcome, "consent": consent, "tools": right_tools,
-    "arguments": valid_arguments, "latency": fast_enough, "finished": finished,
+    "arguments": valid_arguments, "facts": true_facts, "latency": fast_enough, "finished": finished,
 }
 
 

@@ -51,7 +51,7 @@ class CheckAvailabilityInput(BaseModel):
         description="Start time, 24-hour HH:MM, on the hour or half hour."
     )
     duration_minutes: int = Field(
-        60, description="Length in minutes, usually 60, 90 or 120. Default 60."
+        60, description="Length in minutes. Default 60."
     )
     room_type: str | None = Field(
         None,
@@ -290,6 +290,8 @@ async def update_booking(ctx: ToolContext, args: UpdateBookingInput) -> dict:
     result: dict = {"booking_state": flow.snapshot()}
     if cleared:
         result["cleared_because_an_earlier_answer_changed"] = cleared
+    if "duration_minutes" in flow.missing():
+        result["lengths_offered_minutes"] = cfg.durations_minutes
     if errors:
         result["errors"] = errors
     if flow.step is Step.HANDOFF:
