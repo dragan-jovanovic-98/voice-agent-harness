@@ -10,7 +10,7 @@ The steps are: 1 text loop, 2 sessions and logging, 3 local audio, 4 speech-to-t
 
 ## Step 1: Text agent loop with tools (2026-12-17)
 
-**Built.** A terminal chat around Claude with three mock tools (`check_availability`, `book_room`, `get_facility_info`) backed by an in-memory facility. Pieces: the agent loop (`agent/loop.py`), the system prompt (`agent/prompt.py`), the tool dispatcher and tools (`tools/`), and a Claude adapter (`providers/llm.py`), the only file that knows which model we use. Default model Claude Haiku 5.5 (cheapest and fastest), switchable with `VOICE_AGENT_MODEL`.
+**Built.** A terminal chat around Claude with three mock tools (`check_availability`, `book_room`, `get_facility_info`) backed by an in-memory facility. Pieces: the agent loop (`harness/loop.py`), the system prompt (`booking_example/prompt.py`), the tool dispatcher (`harness/tools.py`), the tools (`booking_example/tools.py`), and a Claude adapter (`harness/llm.py`), the only file that knows which model we use. Default model Claude Haiku 5.5 (cheapest and fastest), switchable with `VOICE_AGENT_MODEL`.
 
 **Concepts.**
 - **The loop.** One user turn can be several model calls. The model replies with text and/or tool requests and a stop reason; the harness runs the tools, sends the results back, and calls again until the model answers without asking for a tool.
@@ -32,7 +32,7 @@ The steps are: 1 text loop, 2 sessions and logging, 3 local audio, 4 speech-to-t
 
 ## Step 2: Session, config and logging (2026-12-17)
 
-**Built.** `CallSession` (`session.py`): one per conversation, holding its id, prompt, history and log. Facility config in `facilities/<name>.json` (`config.py`), validated when it loads; the prompt and the tools read from it. A second facility, `northside`, works with no code change. A call log (`calllog.py`): `logs/<facility>/<session>.jsonl`, one line per event (session start/end, turn start/end, each model call with duration and tokens, each tool with duration and result). The terminal gained `/new` (a new caller), `/session`, a facility argument, and a timing line under each reply.
+**Built.** `CallSession` (`harness/session.py`): one per conversation, holding its id, prompt, history and log. Facility config in `booking_example/facilities/<name>.json` (`booking_example/config.py`), validated when it loads; the prompt and the tools read from it. A second facility, `northside`, works with no code change. A call log (`harness/calllog.py`): `logs/<facility>/<session>.jsonl`, one line per event (session start/end, turn start/end, each model call with duration and tokens, each tool with duration and result). The terminal gained `/new` (a new caller), `/session`, a facility argument, and a timing line under each reply.
 
 **Concepts.**
 - **State has two scopes.** Conversation state (history, caller) belongs to the session; facility state (bookings) is shared by every session at that facility. No module globals, so many calls can run in one process without one caller hearing another's details.
@@ -50,7 +50,7 @@ The steps are: 1 text loop, 2 sessions and logging, 3 local audio, 4 speech-to-t
 
 ## Step 3: Local audio transport (2026-12-17)
 
-**Built.** The `AudioTransport` contract (`transport/base.py`): `receive_audio()` (a stream of 20 ms frames), `send_audio()` (queue audio, returns at once), `clear()` (drop everything queued). `LocalTransport` (mic and speaker via sounddevice), `MemoryTransport` (no hardware, for tests), and `python -m voice_agent.audio_check` (beep, record with a level meter, play back, cut off with Enter). No AI in this step.
+**Built.** The `AudioTransport` contract (`harness/transport/base.py`): `receive_audio()` (a stream of 20 ms frames), `send_audio()` (queue audio, returns at once), `clear()` (drop everything queued). `LocalTransport` (mic and speaker via sounddevice), `MemoryTransport` (no hardware, for tests), and `python -m harness.audio_check` (beep, record with a level meter, play back, cut off with Enter). No AI in this step.
 
 **Concepts.**
 - **The transport is the harness's edge.** Everything above it receives and sends audio without knowing whether it is a laptop or a phone call. Step 9 swaps in a phone transport; nothing above changes.
@@ -69,7 +69,7 @@ The steps are: 1 text loop, 2 sessions and logging, 3 local audio, 4 speech-to-t
 Decisions 7 to 16 in DECISIONS.md.
 
 **What was built**
-- `flow.py`: `FlowState` holds the step (collect, confirm, done, handoff), the details collected, the read-back waiting for a yes, and per-field retry and clarify counts. The session shows the model a snapshot at the start of every turn.
+- `booking_example/flow.py`: `FlowState` holds the step (collect, confirm, done, handoff), the details collected, the read-back waiting for a yes, and per-field retry and clarify counts. The session shows the model a snapshot at the start of every turn.
 - Booking is now `update_booking` (record or change details), then `prepare_booking` (check the slot, return a read-back and a `request_id`), then `book_room(request_id)`. `book_room` is refused unless the caller has spoken since the read-back.
 - `book_room` is idempotent: the back end remembers each `request_id`, so a retry returns the same booking.
 - Tools are tagged read, state, write or control. If the turn is cancelled (the caller barges in), writes finish and are kept, and reads are dropped with a "not finished" result.
@@ -107,7 +107,7 @@ Nothing in the live calls. Two cases were handled up front and tested: the model
 Decisions 23 and 24 in DECISIONS.md.
 
 **What was built**
-- `Toolbox` (`tools/__init__.py`): the tools one call has, built from `tools` in the facility config. The loop, the dispatcher and the prompt all read from it.
+- `Toolbox` (`harness/tools.py`): the tools one call has, built from `tools` in the facility config. The loop, the dispatcher and the prompt all read from it.
 - A third facility, `infodesk`, that answers questions but can't book. Its prompt says so and offers a person instead.
 - Injection tests (`tests/test_permissions.py`) where the fake model obeys the planted text.
 
@@ -126,7 +126,7 @@ Three calls ignored the question: each time the agent asked once more, then stop
 
 ## Separating the harness from the example (2026-12-22)
 
-Decisions 25 and 26 in DECISIONS.md. The code was one package, `voice_agent`. It is now `harness` (reusable) and `booking_example` (one use of it). Older entries use the old file names: `agent/loop.py` is now `harness/loop.py`, `tools/booking.py` is `booking_example/tools.py`, and `flow.py` is in `booking_example`.
+Decisions 25 and 26 in DECISIONS.md. The code was one package, `voice_agent`. It is now `harness` (reusable) and `booking_example` (one use of it). File paths in the older entries were updated to match.
 
 **Concept**
 The split showed what the harness really needs to know about a task: very little. It asks the state object for a note to show the model, a snapshot to log, and three hooks (a turn finished, the call ended, a person is taking over).
